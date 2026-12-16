@@ -70,8 +70,6 @@ jobs:
     name: Tool tests (${{ matrix.os }}, Python ${{ matrix.python }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
-    # macOS legs are skipped (not removed): delete this if to re-enable.
-    if: ${{ matrix.os != 'macos-15' }}
     strategy:
       fail-fast: false
       matrix:
