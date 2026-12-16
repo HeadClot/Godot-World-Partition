@@ -323,6 +323,20 @@ void WorldPartitionWorld::shutdown_runtime() {
 	}
 	cell_root_ids.clear();
 	loaded_scenes.clear();
+	// Drain completed threaded loads we abandoned (desire dropped
+	// while Loading): fetching a LOADED result releases the loader's
+	// limbo hold instead of leaking the resource at process exit
+	// (observed as soak-suite exit leaks on slower CI runners).
+	if (registry.is_valid()) {
+		ResourceLoader *loader = ResourceLoader::get_singleton();
+		const TypedArray<WorldPartitionCellDesc> cells = registry->get_cells();
+		for (int i = 0; i < cells.size(); i++) {
+			Ref<WorldPartitionCellDesc> desc = cells[i];
+			if (desc.is_valid() && !desc->get_scene_path().is_empty() && loader->load_threaded_get_status(desc->get_scene_path()) == ResourceLoader::THREAD_LOAD_LOADED) {
+				loader->load_threaded_get(desc->get_scene_path());
+			}
+		}
+	}
 	runtime_ready = false;
 	setup_failed = false;
 }
