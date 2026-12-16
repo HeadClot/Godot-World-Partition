@@ -285,6 +285,10 @@ String cell_filename(const StringName &p_partition, int p_level, const Vector3i 
 	return "cell_" + String(p_partition) + "_L" + String::num_int64(p_level) + "_" + String::num_int64(p_coord.x) + "_" + String::num_int64(p_coord.y) + "_" + String::num_int64(p_coord.z) + ".tscn";
 }
 
+String cover_group_name(const String &p_detail_key) {
+	return "Cover_" + p_detail_key.replace(":", "_").replace(",", "_");
+}
+
 String make_key(const StringName &p_partition, int p_level, const Vector3i &p_coord) {
 	return String(p_partition) + ":L" + String::num_int64(p_level) + ":" + String::num_int64(p_coord.x) + "," + String::num_int64(p_coord.y) + "," + String::num_int64(p_coord.z);
 }
@@ -483,6 +487,8 @@ String resource_key(const Ref<Resource> &p_res) {
 	return "@" + String::num_uint64(p_res->get_instance_id());
 }
 
+Transform3D acc_relative_to(Node *p_root, Node *p_node);
+
 String relative_node_path(Node *p_from, Node *p_to) {
 	std::vector<Node *> from_chain;
 	for (Node *cur = p_from; cur != nullptr; cur = cur->get_parent()) {
@@ -538,7 +544,17 @@ void apply_visibility_helper(Node *p_cell_root, double p_range, Ctx &p_ctx) {
 		}
 		detail->set_visibility_range_end(p_range);
 		proxy->set_visibility_range_begin(p_range * 0.8);
-		proxy->set_visibility_parent(NodePath(relative_node_path(proxy, detail)));
+		// visibility_parent makes a node inherit the referenced
+		// node's range limits (probed windowed: proxy parented to
+		// the detail vanished beyond the detail's end range). Only
+		// anchor offset pairs to their common parent (unrestricted
+		// ranges); co-located pairs measure from their own origins.
+		const Vector3 proxy_origin = acc_relative_to(p_cell_root, proxy).origin;
+		const Vector3 detail_origin = acc_relative_to(p_cell_root, detail).origin;
+		if ((proxy_origin - detail_origin).length() > 0.01) {
+			detail->set_visibility_parent(NodePath(relative_node_path(detail, parent)));
+			proxy->set_visibility_parent(NodePath(relative_node_path(proxy, parent)));
+		}
 		p_ctx.vis_pairs++;
 	}
 }
@@ -1492,6 +1508,8 @@ static Dictionary run_build(const String &p_world_path, const String &p_output_d
 			double setup_cell_size = 0.0;
 			double setup_range = 0.0;
 			std::map<std::string, MeshGroup> mesh_groups;
+			std::map<std::string, std::map<std::string, MeshGroup>> mesh_groups_by_detail;
+			std::map<StringName, std::vector<MarkerInfo *>> actors_by_detail;
 			std::vector<MarkerInfo *> actors;
 			Ref<PackedScene> custom_proxy;
 			StringName layer_id;
@@ -1611,6 +1629,23 @@ static Dictionary run_build(const String &p_world_path, const String &p_output_d
 									mg.mesh = mi->get_mesh();
 									mg.material = mat;
 									mg.transforms.push_back(acc);
+									const Vector3i detail_coord = hlod_coord_for(part, centre, part->get_cell_size());
+									const String detail_key = make_key(part->get_partition_name(), 0, detail_coord);
+									MeshGroup &dmg = group.mesh_groups_by_detail[detail_key.utf8().get_data()][mkey];
+									dmg.mesh = mi->get_mesh();
+									dmg.material = mat;
+									dmg.transforms.push_back(acc);
+									auto &detail_actors = group.actors_by_detail[StringName(detail_key)];
+									bool actor_seen = false;
+									for (MarkerInfo *seen_actor : detail_actors) {
+										if (seen_actor == &info) {
+											actor_seen = true;
+											break;
+										}
+									}
+									if (!actor_seen) {
+										detail_actors.push_back(&info);
+									}
 									group.instance_count++;
 									group.hash_material += String::num(acc.origin.x) + "," + String::num(acc.origin.y) + "," + String::num(acc.origin.z) + ";";
 									if (!actor_in_group(group, info.guid)) {
@@ -1638,6 +1673,19 @@ static Dictionary run_build(const String &p_world_path, const String &p_output_d
 							}
 							if (!actor_in_group(group, info.guid)) {
 								group.actors.push_back(&info);
+							}
+							{
+								auto &detail_actors = group.actors_by_detail[info.key];
+								bool actor_seen = false;
+								for (MarkerInfo *seen_actor : detail_actors) {
+									if (seen_actor == &info) {
+										actor_seen = true;
+										break;
+									}
+								}
+								if (!actor_seen) {
+									detail_actors.push_back(&info);
+								}
 							}
 							group.instance_count++;
 						}
@@ -1692,16 +1740,38 @@ static Dictionary run_build(const String &p_world_path, const String &p_output_d
 					hlod_root = root3d;
 				}
 				hlod_root->set_name("CellRoot");
-				for (const auto &mgkv : group.mesh_groups) {
-					MultiMeshInstance3D *mmi = create_multimesh_instance(mgkv.second, "WPInstanced_" + sha256_hex(String(mgkv.first.c_str())).substr(0, 8));
-					hlod_root->add_child(mmi);
-					mmi->set_owner(hlod_root);
+				auto make_cover_node = [&](const String &detail_key) -> Node * {
+					Node *gnode = ctx.is_2d ? static_cast<Node *>(memnew(Node2D)) : static_cast<Node *>(memnew(Node3D));
+					gnode->set_name(cover_group_name(detail_key));
+					hlod_root->add_child(gnode);
+					gnode->set_owner(hlod_root);
+					return gnode;
+				};
+				// Per-detail groups (Phase 4 stabilization): the
+				// scheduler hides each Cover_<detail> subtree while
+				// that detail cell is Activated, so staggered approach
+				// never both-shows and never gaps per sub-region.
+				if (!group.mesh_groups_by_detail.empty()) {
+					for (const auto &dkv : group.mesh_groups_by_detail) {
+						Node *gnode = make_cover_node(String(dkv.first.c_str()));
+						for (const auto &mgkv : dkv.second) {
+							MultiMeshInstance3D *mmi = create_multimesh_instance(mgkv.second, "WPInstanced_" + sha256_hex(String(mgkv.first.c_str())).substr(0, 8));
+							gnode->add_child(mmi);
+							mmi->set_owner(hlod_root);
+						}
+					}
+				} else {
+					for (const auto &mgkv : group.mesh_groups) {
+						MultiMeshInstance3D *mmi = create_multimesh_instance(mgkv.second, "WPInstanced_" + sha256_hex(String(mgkv.first.c_str())).substr(0, 8));
+						hlod_root->add_child(mmi);
+						mmi->set_owner(hlod_root);
+					}
 				}
 				if (group.custom_proxy.is_valid()) {
-					for (MarkerInfo *actor : group.actors) {
+					auto add_proxy = [&](Node *parent_node, MarkerInfo *actor) {
 						Node *proxy_inst = group.custom_proxy->instantiate();
 						if (proxy_inst == nullptr) {
-							continue;
+							return;
 						}
 						if (ctx.is_2d) {
 							if (Node2D *node2d = Object::cast_to<Node2D>(proxy_inst)) {
@@ -1714,11 +1784,23 @@ static Dictionary run_build(const String &p_world_path, const String &p_output_d
 						}
 						proxy_inst->set_meta("wp_guid", String(actor->guid));
 						// Keep the nested instance's internal ownership:
-						// re-owning its children to hlod_root breaks the
-						// instance on pack and leaks them on delete (probed).
-						// Only the instance root is owned by hlod_root.
-						hlod_root->add_child(proxy_inst);
+						// re-owning its children breaks the instance on
+						// pack and leaks them on delete (probed). Only
+						// the instance root is owned by hlod_root.
+						parent_node->add_child(proxy_inst);
 						proxy_inst->set_owner(hlod_root);
+					};
+					if (!group.actors_by_detail.empty()) {
+						for (const auto &dkv : group.actors_by_detail) {
+							Node *gnode = make_cover_node(String(dkv.first));
+							for (MarkerInfo *actor : dkv.second) {
+								add_proxy(gnode, actor);
+							}
+						}
+					} else {
+						for (MarkerInfo *actor : group.actors) {
+							add_proxy(hlod_root, actor);
+						}
 					}
 				}
 				pack_and_save(hlod_root, group.scene_path);

@@ -294,13 +294,16 @@ void WPStreamerCore::update_desired(const std::vector<WPSourceInfo> &p_sources, 
 			continue;
 		}
 		const WPHLODSetupInfo &setup = setups_it->second[rec.hlod_setup_index];
-		// Swap rule (SS7.4): the HLOD yields only when a covered
-		// detail cell is READY (state Loaded-or-Activated) and still
-		// wanted — desired-but-loading detail must not drop it
-		// (neither-visible hole), and ready-but-unwanted detail
-		// (fly-away) hands visibility straight back this tick.
+		// Swap rule (SS7.4) with per-detail groups (Phase 4
+		// stabilization): the HLOD CELL yields only when EVERY
+		// covered detail/lower cell is Activated; partial coverage
+		// is handled by hiding individual per-detail proxy groups
+		// inside the HLOD scene (world sync_hlod_groups), so both
+		// "never both" and "never neither" hold during staggered
+		// approach (probed holes in both directions before groups).
+		bool any_overlap = false;
+		bool all_activated = true;
 		bool any_wanted = false;
-		bool any_state_loaded = false;
 		for (const WPCellRecord &other : records) {
 			if ((other.is_hlod && other.hlod_setup_index >= rec.hlod_setup_index) || other.partition != rec.partition) {
 				continue;
@@ -316,13 +319,15 @@ void WPStreamerCore::update_desired(const std::vector<WPSourceInfo> &p_sources, 
 			if (!overlaps) {
 				continue;
 			}
+			any_overlap = true;
+			if (other.state != WP_CELL_ACTIVATED) {
+				all_activated = false;
+			}
 			if (other.desired_target >= WP_LOADED) {
 				any_wanted = true;
 			}
-			if (other.state >= WP_CELL_LOADED) {
-				any_state_loaded = true;
-			}
 		}
+		const bool covered_all_activated = any_overlap && all_activated;
 		bool in_range = false;
 		int best_priority = 0;
 		double best_distance = 0.0;
@@ -365,19 +370,17 @@ void WPStreamerCore::update_desired(const std::vector<WPSourceInfo> &p_sources, 
 		const auto pin_it = pins.find(key_str(rec.key));
 		if (pin_it != pins.end()) {
 			target = pin_it->second;
-		} else if (any_state_loaded && any_wanted) {
-			// A covered detail cell is ready and still wanted: the
-			// HLOD warm-holds Loaded (invisible) — same-tick detail
-			// readiness is rechecked in the world's deactivate pass.
+		} else if (covered_all_activated && any_wanted) {
+			// Every covered cell is actually visible: HLOD only
+			// warm-holds Loaded (invisible).
 			target = WP_LOADED;
 		} else if (in_range) {
-			// Includes the fly-away takeover: covered detail is
-			// ready but no longer wanted, so the HLOD activates
-			// this tick (activate pass precedes the deactivate
-			// pass, so no neither-visible frame).
+			// Includes fly-away takeover (covered detail unwanted)
+			// and staggered approach (per-detail groups hide the
+			// already-activated portions inside this cell).
 			target = WP_ACTIVATED;
 			source_index = best_index;
-		} else if (any_wanted || any_state_loaded) {
+		} else if (covered_all_activated || any_wanted) {
 			target = WP_LOADED;
 		}
 		if (target > WP_UNLOADED) {
@@ -419,6 +422,7 @@ bool WPStreamerCore::is_covered_by_activated_detail(const StringName &p_key) con
 	if (part == nullptr) {
 		part = &fallback;
 	}
+	bool any_overlap = false;
 	for (const WPCellRecord &other : records) {
 		if ((other.is_hlod && other.hlod_setup_index >= rec.hlod_setup_index) || other.partition != rec.partition) {
 			continue;
@@ -431,11 +435,50 @@ bool WPStreamerCore::is_covered_by_activated_detail(const StringName &p_key) con
 		} else {
 			overlaps = other.bounds.intersects(rec.bounds);
 		}
-		if (overlaps && other.state >= WP_CELL_LOADED && other.desired_target >= WP_LOADED) {
-			return true;
+		if (!overlaps) {
+			continue;
+		}
+		any_overlap = true;
+		if (other.state != WP_CELL_ACTIVATED) {
+			return false; // not fully covered yet: HLOD cell stays
 		}
 	}
-	return false;
+	return any_overlap;
+}
+
+std::vector<StringName> WPStreamerCore::covering_detail_keys(const StringName &p_key) const {
+	std::vector<StringName> out;
+	const auto it = index_by_key.find(key_str(p_key));
+	if (it == index_by_key.end()) {
+		return out;
+	}
+	const WPCellRecord &rec = records[it->second];
+	if (!rec.is_hlod) {
+		return out;
+	}
+	WPPartitionInfo fallback;
+	fallback.name = rec.partition;
+	const WPPartitionInfo *part = find_partition(rec.partition);
+	if (part == nullptr) {
+		part = &fallback;
+	}
+	for (const WPCellRecord &other : records) {
+		if (other.is_hlod || other.partition != rec.partition) {
+			continue;
+		}
+		bool overlaps = false;
+		if (part->dimension == 1) {
+			overlaps = other.bounds.position.x < rec.bounds.position.x + rec.bounds.size.x && rec.bounds.position.x < other.bounds.position.x + other.bounds.size.x && other.bounds.position.y < rec.bounds.position.y + rec.bounds.size.y && rec.bounds.position.y < other.bounds.position.y + other.bounds.size.y;
+		} else if (part->is_2d) {
+			overlaps = other.bounds.position.x < rec.bounds.position.x + rec.bounds.size.x && rec.bounds.position.x < other.bounds.position.x + other.bounds.size.x && other.bounds.position.z < rec.bounds.position.z + rec.bounds.size.z && rec.bounds.position.z < other.bounds.position.z + other.bounds.size.z;
+		} else {
+			overlaps = other.bounds.intersects(rec.bounds);
+		}
+		if (overlaps) {
+			out.push_back(other.key);
+		}
+	}
+	return out;
 }
 
 int WPStreamerCore::get_desired_target(const StringName &p_key) const {

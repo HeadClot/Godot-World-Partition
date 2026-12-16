@@ -34,6 +34,36 @@ func _desc(key: StringName, coord: Vector3i, aabb: AABB, path: String, is_hlod: 
 	return desc
 
 
+func _hlod_scene(path: String) -> void:
+	var root: WorldPartitionCellRoot = WorldPartitionCellRoot.new()
+	root.name = "CellRoot"
+	root.cell_key = &"Main:HLOD0:0,0,0"
+	root.partition = &"Main"
+	for detail_key in ["Main:L0:0,0,0", "Main:L0:1,0,0"]:
+		var group := Node3D.new()
+		group.name = "Cover_" + detail_key.replace(":", "_").replace(",", "_")
+		var mesh_instance := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(4, 4, 4)
+		mesh_instance.mesh = mesh
+		group.add_child(mesh_instance)
+		root.add_child(group)
+		group.owner = root
+		mesh_instance.owner = root
+	var scene := PackedScene.new()
+	assert_eq(scene.pack(root), OK, "pack hlod grouped scene")
+	assert_eq(ResourceSaver.save(scene, path), OK, "save hlod grouped scene")
+	root.free()
+
+
+func _hlod_group(world: WorldPartitionWorld, hlod_key: StringName, detail_key: String) -> Node:
+	for child in world.get_children():
+		if child is WorldPartitionCellRoot and child.cell_key == hlod_key:
+			var group_name := "Cover_" + detail_key.replace(":", "_").replace(",", "_")
+			return child.get_node_or_null(group_name)
+	return null
+
+
 func _world() -> WorldPartitionWorld:
 	var settings := WorldPartitionSettings.new()
 	var part := WorldPartitionPartition.new()
@@ -59,7 +89,7 @@ func _world() -> WorldPartitionWorld:
 	var hlod_path := "user://wp_hlod_proxy.tscn"
 	_cell_scene(detail0_path, &"Main:L0:0,0,0")
 	_cell_scene(detail1_path, &"Main:L0:1,0,0")
-	_cell_scene(hlod_path, &"Main:HLOD0:0,0,0")
+	_hlod_scene(hlod_path)
 	var cells: Array[WorldPartitionCellDesc] = [
 		_desc(&"Main:L0:0,0,0", Vector3i.ZERO, AABB(Vector3(0, -16, 0), Vector3(128, 32, 128)), detail0_path),
 		_desc(&"Main:L0:1,0,0", Vector3i(1, 0, 0), AABB(Vector3(128, -16, 0), Vector3(128, 32, 128)), detail1_path),
@@ -90,8 +120,9 @@ func test_ac18_hlod_visible_far_detail_close_never_both() -> void:
 	source.global_position = Vector3(-400, 0, 64)
 	assert_true(await _wait_for(world, &"Main:HLOD0:0,0,0", WorldPartitionWorld.CELL_ACTIVATED), "HLOD activates from far")
 	assert_eq(world.get_cell_state(&"Main:L0:0,0,0"), WorldPartitionWorld.CELL_UNLOADED, "detail stays unloaded far away")
-	# Approach in steps; never both detail and its HLOD per frame,
-	# and after the HLOD first shows, never neither during the swap.
+	# Approach in steps; per-detail groups swap independently:
+	# never both detail0 and its cover group visible in one frame,
+	# and after the HLOD first shows, never neither for that region.
 	var both_seen := false
 	var gap_seen := false
 	var seen_hlod := true
@@ -103,13 +134,18 @@ func test_ac18_hlod_visible_far_detail_close_never_both() -> void:
 			await idle(1)
 			var detail_on := world.is_cell_activated(&"Main:L0:0,0,0")
 			var hlod_on := world.is_cell_activated(&"Main:HLOD0:0,0,0")
-			if detail_on and hlod_on:
+			var group := _hlod_group(world, &"Main:HLOD0:0,0,0", "Main:L0:0,0,0") as Node3D
+			var group_visible: bool = hlod_on and group != null and group.visible
+			if detail_on and group_visible:
 				both_seen = true
-			if seen_hlod and not detail_on and not hlod_on:
+			if seen_hlod and not detail_on and not group_visible:
 				gap_seen = true
-	assert_false(both_seen, "detail and HLOD never both Activated in one frame")
+	assert_false(both_seen, "detail and its cover group never both visible in one frame")
 	assert_false(gap_seen, "no neither-visible frame during the swap")
 	assert_true(await _wait_for(world, &"Main:L0:0,0,0", WorldPartitionWorld.CELL_ACTIVATED), "detail activates on arrival")
+	await idle(3)
+	var arrived_group := _hlod_group(world, &"Main:HLOD0:0,0,0", "Main:L0:0,0,0") as Node3D
+	assert_true(arrived_group != null and not arrived_group.visible, "cover group hidden once its detail is Activated")
 	assert_eq(world.get_cell_state(&"Main:HLOD0:0,0,0"), WorldPartitionWorld.CELL_LOADED, "HLOD held Loaded (warm) under active detail")
 
 

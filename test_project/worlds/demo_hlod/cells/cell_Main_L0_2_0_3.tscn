@@ -27,20 +27,20 @@ instance_count = 10
 mesh = SubResource("BoxMesh_w0b3w")
 buffer = PackedFloat32Array(0.021013457, 0, -0.99977916, 367.03192, 0, 1, 0, 2, 0.99977916, 0, 0.021013457, 424.3294, 0.28588092, 0, 0.9582651, 276.031, 0, 1, 0, 2, -0.9582651, 0, 0.28588092, 413.30777, 0.07118109, 0, -0.9974634, 346.91602, 0, 1, 0, 2, 0.9974634, 0, 0.07118109, 428.89792, 0.9616561, 0, -0.27425823, 287.66022, 0, 1, 0, 2, 0.27425823, 0, 0.9616561, 401.13876, 0.080301054, 0, 0.9967707, 272.75885, 0, 1, 0, 2, -0.9967707, 0, 0.080301054, 410.48773, 0.86720854, 0, 0.49794516, 345.92383, 0, 1, 0, 2, -0.49794516, 0, 0.86720854, 471.7726, -0.4179038, 0, -0.90849125, 319.73007, 0, 1, 0, 2, 0.90849125, 0, -0.4179038, 428.56583, 0.57449156, 0, 0.81851053, 283.39865, 0, 1, 0, 2, -0.81851053, 0, 0.57449156, 482.99222, 0.9992535, 0, -0.038631868, 277.11285, 0, 1, 0, 2, 0.038631868, 0, 0.9992535, 444.58618, 0.58533186, 0, -0.8107938, 342.7782, 0, 1, 0, 2, 0.8107938, 0, 0.58533186, 449.28928)
 
-[node name="CellRoot" type="WorldPartitionCellRoot" unique_id=1004388258]
+[node name="CellRoot" type="WorldPartitionCellRoot" unique_id=1084217713]
 cell_key = &"Main:L0:2,0,3"
 partition = &"Main"
 actor_guids = PackedStringArray("wp_bench_2_3")
 
-[node name="Content" type="Node3D" parent="." unique_id=85108035]
+[node name="Content" type="Node3D" parent="." unique_id=391425800]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 320, 0, 448)
 metadata/wp_guid = "wp_bench_2_3"
 
-[node name="WPInstanced_55c98836" type="MultiMeshInstance3D" parent="." unique_id=1667656928]
+[node name="WPInstanced_55c98836" type="MultiMeshInstance3D" parent="." unique_id=2005193397]
 multimesh = SubResource("MultiMesh_fekdh")
 
-[node name="WPInstanced_51a2f77e" type="MultiMeshInstance3D" parent="." unique_id=49399894]
+[node name="WPInstanced_51a2f77e" type="MultiMeshInstance3D" parent="." unique_id=216431972]
 multimesh = SubResource("MultiMesh_uvja3")
 
-[node name="WPInstanced_3d8ae581" type="MultiMeshInstance3D" parent="." unique_id=1781300213]
+[node name="WPInstanced_3d8ae581" type="MultiMeshInstance3D" parent="." unique_id=98303025]
 multimesh = SubResource("MultiMesh_fvv58")

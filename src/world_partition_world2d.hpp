@@ -125,6 +125,7 @@ private:
 	int max_concurrent() const;
 	double frame_budget_ms() const;
 	void activate_loaded_cells(double p_budget_end_us);
+	void sync_hlod_groups();
 	void compute_held_sources();
 	WorldPartitionCellRoot2D *live_root_for(const std::string &p_key);
 

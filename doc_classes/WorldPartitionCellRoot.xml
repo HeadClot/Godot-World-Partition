@@ -53,6 +53,14 @@
 				True when runtime code spawned or destroyed/reparented descendants since capture_authored_state(). The scheduler uses this to refuse uncaptured unloads (FR-33).
 			</description>
 		</method>
+		<method name="set_cover_group_visible">
+			<return type="void" />
+			<param index="0" name="detail_key" type="StringName" />
+			<param index="1" name="visible" type="bool" />
+			<description>
+				Shows or hides the per-detail proxy group named Cover_&lt;detail_key with ':' and ',' replaced by '_'&gt; inside this HLOD cell root. The world scheduler syncs groups every tick (hidden while that detail cell is Activated); games normally never call this directly. Missing groups are ignored.
+			</description>
+		</method>
 	</methods>
 	<members>
 		<member name="actor_guids" type="PackedStringArray" setter="set_actor_guids" getter="get_actor_guids" default="PackedStringArray()">

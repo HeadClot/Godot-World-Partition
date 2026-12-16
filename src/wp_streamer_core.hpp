@@ -100,9 +100,13 @@ public:
 	void update_desired(const std::vector<WPSourceInfo> &p_sources, double p_now);
 
 	int get_cell_state(const StringName &p_key) const;
-	// True when a covered detail cell of this HLOD record is currently
-	// Activated (live state check for same-tick swap ordering, SS7.4).
+	// True when EVERY covered detail/lower-HLOD cell of this HLOD
+	// record is currently Activated (live state check for same-tick
+	// swap ordering, SS7.4; per-detail groups handle partial coverage).
 	bool is_covered_by_activated_detail(const StringName &p_key) const;
+	// Detail-cell keys geometrically covered by this HLOD record
+	// (for per-detail group visibility sync in the world shells).
+	std::vector<StringName> covering_detail_keys(const StringName &p_key) const;
 	int get_desired_target(const StringName &p_key) const;
 	bool has_cell(const StringName &p_key) const;
 	void set_cell_state(const StringName &p_key, int p_state);

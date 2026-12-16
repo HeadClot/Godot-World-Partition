@@ -1,0 +1,42 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://worlds/demo_vis/demo_vis_main.gd" id="1_k7sb3"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_bguln"]
+shading_mode = 0
+albedo_color = Color(1, 0, 0, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_5yit7"]
+size = Vector3(10, 10, 10)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_a8knt"]
+shading_mode = 0
+albedo_color = Color(0, 0, 1, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_hrqki"]
+size = Vector3(10.5, 10.5, 10.5)
+
+[sub_resource type="Environment" id="Environment_ga5x0"]
+background_mode = 1
+background_color = Color(0.05, 0.05, 0.08, 1)
+
+[node name="DemoVis" type="Node3D" unique_id=1726973709]
+script = ExtResource("1_k7sb3")
+
+[node name="Rock" type="MeshInstance3D" parent="." unique_id=2083625716]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 5, 0)
+material_override = SubResource("StandardMaterial3D_bguln")
+visibility_range_end = 100.0
+mesh = SubResource("BoxMesh_5yit7")
+
+[node name="Rock_proxy" type="MeshInstance3D" parent="." unique_id=152090349]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 5, 0)
+material_override = SubResource("StandardMaterial3D_a8knt")
+visibility_range_begin = 80.0
+mesh = SubResource("BoxMesh_hrqki")
+
+[node name="Camera3D" type="Camera3D" parent="." unique_id=290119317]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 10, 200)
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1574252431]
+environment = SubResource("Environment_ga5x0")

@@ -450,6 +450,7 @@ void WorldPartitionWorld::tick(double p_delta) {
 	poll_loads(static_cast<double>(budget_end_us));
 	activate_loaded_cells(static_cast<double>(budget_end_us));
 	deactivate_and_maybe_unload(scheduler_time);
+	sync_hlod_groups();
 	update_completion();
 
 	const uint64_t frame_end_us = Time::get_singleton()->get_ticks_usec();
@@ -1193,5 +1194,31 @@ bool WorldPartitionWorld::load_deltas_from_file(const String &p_path) {
 			}
 		}
 		return true;
+	}
+}
+
+void WorldPartitionWorld::sync_hlod_groups() {
+	{
+		for (const WPCellRecord *rec : core.all_records()) {
+			{
+				if (!rec->is_hlod) {
+					{
+						continue;
+					}
+				}
+				WorldPartitionCellRoot *root = live_root_for(String(rec->key).utf8().get_data());
+				if (root == nullptr) {
+					{
+						continue;
+					}
+				}
+				for (const StringName &detail_key : core.covering_detail_keys(rec->key)) {
+					{
+						const bool covered_active = core.get_cell_state(detail_key) == WP_CELL_ACTIVATED;
+						root->set_cover_group_visible(detail_key, !covered_active);
+					}
+				}
+			}
+		}
 	}
 }

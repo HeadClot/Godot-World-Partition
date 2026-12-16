@@ -524,9 +524,11 @@ func test_builder_generates_instancing_hlod_cells() -> void:
 	var hlod_scene: PackedScene = ResourceLoader.load(hlod_desc.scene_path, "PackedScene", ResourceLoader.CACHE_MODE_REPLACE)
 	var hlod_inst: Node = hlod_scene.instantiate()
 	var mms := _find_all(hlod_inst, "MultiMeshInstance3D")
-	# Groups: the shared prop mesh plus each marker's own ground mesh
-	# resource (the _marker_3d helper creates one per marker).
-	assert_eq(mms.size(), 3)
+	# Groups are per covering detail cell: shared props + each
+	# marker's own ground mesh, × 2 detail cells (Phase 4 groups).
+	assert_eq(mms.size(), 4)
+	assert_true(hlod_inst.get_node_or_null("Cover_Main_L0_0_0_0") != null, "per-detail cover group for cell 0")
+	assert_true(hlod_inst.get_node_or_null("Cover_Main_L0_1_0_0") != null, "per-detail cover group for cell 1")
 	var total_instances := 0
 	for mmi_node in mms:
 		total_instances += mmi_node.multimesh.instance_count
@@ -569,7 +571,7 @@ func test_builder_generates_custom_hlod_proxies() -> void:
 	assert_true(hlod_desc != null)
 	var hlod_scene: PackedScene = ResourceLoader.load(hlod_desc.scene_path, "PackedScene", ResourceLoader.CACHE_MODE_REPLACE)
 	var hlod_inst: Node = hlod_scene.instantiate()
-	assert_true(hlod_inst.get_node_or_null("FarProxy") != null, "custom proxy instanced into the HLOD cell")
+	assert_true(hlod_inst.get_node_or_null("Cover_Main_L0_0_0_0/FarProxy") != null, "custom proxy instanced under its cover group")
 	hlod_inst.free()
 
 
@@ -588,6 +590,13 @@ func test_visibility_auto_range_helper_pairs() -> void:
 	var proxy := _mesh_box(10.0)
 	proxy.name = "Rock_proxy"
 	content.add_child(proxy)
+	var tree_detail := _mesh_box(8.0)
+	tree_detail.name = "Tree"
+	content.add_child(tree_detail)
+	var tree_proxy := _mesh_box(8.0)
+	tree_proxy.name = "Tree_proxy"
+	tree_proxy.position = Vector3(20, 0, 0)
+	content.add_child(tree_proxy)
 	marker.add_child(content)
 	root.add_child(marker)
 	_pack_to(root, "user://wp_authoring_vis.tscn")
@@ -597,14 +606,21 @@ func test_visibility_auto_range_helper_pairs() -> void:
 	assert_eq(plain["visibility_pairs"], 0, "off by default")
 	var report := _build("user://wp_authoring_vis.tscn", "user://wp_builder_vis", settings, {"force_rebuild": true, "visibility_auto_range": 100.0})
 	assert_true(report["ok"], "%s" % _errors_text(report))
-	assert_eq(report["visibility_pairs"], 1)
+	assert_eq(report["visibility_pairs"], 2)
 	var registry: WorldPartitionRegistry = ResourceLoader.load(report["registry_path"], "WorldPartitionRegistry", ResourceLoader.CACHE_MODE_REPLACE)
 	var cell: Node = (ResourceLoader.load(registry.cells[0].scene_path, "PackedScene", ResourceLoader.CACHE_MODE_REPLACE) as PackedScene).instantiate()
 	var rock: GeometryInstance3D = cell.get_node("Content/Rock")
 	var rock_proxy: GeometryInstance3D = cell.get_node("Content/Rock_proxy")
 	assert_eq(rock.visibility_range_end, 100.0)
 	assert_eq(rock_proxy.visibility_range_begin, 80.0, "hysteresis band begins at 0.8x")
-	assert_eq(rock_proxy.get_node(rock_proxy.visibility_parent), rock, "proxy ranges measure from the detail anchor")
+	# Co-located pair: no visibility_parent override (parenting the
+	# proxy to the detail would inherit its end range and cull the
+	# proxy beyond it — probed windowed in demo_vis).
+	assert_eq(rock_proxy.visibility_parent, NodePath())
+	var tree_proxy_node: GeometryInstance3D = cell.get_node("Content/Tree_proxy")
+	var tree_detail_node: GeometryInstance3D = cell.get_node("Content/Tree")
+	assert_eq(tree_proxy_node.get_node(tree_proxy_node.visibility_parent), tree_proxy_node.get_parent(), "offset pair anchors to the common parent")
+	assert_eq(tree_detail_node.get_node(tree_detail_node.visibility_parent), tree_detail_node.get_parent(), "offset detail anchors to the common parent")
 	cell.free()
 
 

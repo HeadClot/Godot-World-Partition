@@ -42,6 +42,10 @@ public:
 	void apply_loaded_state();
 	void apply_activated_state();
 
+	// Phase 4 per-detail HLOD groups: toggles the Cover_<detail>
+	// subtree visibility (scheduler syncs groups as detail cells swap).
+	void set_cover_group_visible(const StringName &p_detail_key, bool p_visible);
+
 	// Phase 2 delta interface (FR-32/FR-33): compare the live subtree
 	// against the authored snapshot from capture_authored_state().
 	bool has_content_changes();

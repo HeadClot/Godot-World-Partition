@@ -37,6 +37,9 @@ public:
 	void apply_loaded_state();
 	void apply_activated_state();
 
+	// Phase 4 per-detail HLOD groups (2D twin).
+	void set_cover_group_visible(const StringName &p_detail_key, bool p_visible);
+
 	// Phase 2 delta interface (FR-32/FR-33), 2D twin of the 3D root.
 	bool has_content_changes();
 	Dictionary harvest_delta();

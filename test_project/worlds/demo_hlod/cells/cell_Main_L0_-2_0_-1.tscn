@@ -27,20 +27,20 @@ instance_count = 9
 mesh = SubResource("BoxMesh_w0b3w")
 buffer = PackedFloat32Array(0.5828282, 0, -0.81259537, -215.65201, 0, 1, 0, 2, 0.81259537, 0, 0.5828282, -91.63391, -0.7630097, 0, 0.646387, -203.72842, 0, 1, 0, 2, -0.646387, 0, -0.7630097, -17.472809, -0.19501105, 0, -0.98080105, -224.91621, 0, 1, 0, 2, 0.98080105, 0, -0.19501105, -107.669876, 0.9999861, 0, -0.0052662115, -163.49179, 0, 1, 0, 2, 0.0052662115, 0, 0.9999861, -29.254257, -0.44953066, 0, -0.8932649, -204.29684, 0, 1, 0, 2, 0.8932649, 0, -0.44953066, -96.89735, 0.21657453, 0, -0.9762661, -234.1191, 0, 1, 0, 2, 0.9762661, 0, 0.21657453, -103.22996, 0.2508444, 0, 0.9680274, -159.99823, 0, 1, 0, 2, -0.9680274, 0, 0.2508444, -16.183426, -0.98098755, 0, -0.19407068, -235.05595, 0, 1, 0, 2, 0.19407068, 0, -0.98098755, -44.418312, -0.99643743, 0, -0.08433556, -212.1933, 0, 1, 0, 2, 0.08433556, 0, -0.99643743, -52.122345)
 
-[node name="CellRoot" type="WorldPartitionCellRoot" unique_id=1507173515]
+[node name="CellRoot" type="WorldPartitionCellRoot" unique_id=1430295972]
 cell_key = &"Main:L0:-2,0,-1"
 partition = &"Main"
 actor_guids = PackedStringArray("wp_bench_-2_-1")
 
-[node name="Content" type="Node3D" parent="." unique_id=83141280]
+[node name="Content" type="Node3D" parent="." unique_id=1788602669]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -192, 0, -64)
 metadata/wp_guid = "wp_bench_-2_-1"
 
-[node name="WPInstanced_55c98836" type="MultiMeshInstance3D" parent="." unique_id=1100757845]
+[node name="WPInstanced_55c98836" type="MultiMeshInstance3D" parent="." unique_id=397522111]
 multimesh = SubResource("MultiMesh_ni0gk")
 
-[node name="WPInstanced_51a2f77e" type="MultiMeshInstance3D" parent="." unique_id=502515849]
+[node name="WPInstanced_51a2f77e" type="MultiMeshInstance3D" parent="." unique_id=1780141658]
 multimesh = SubResource("MultiMesh_618wy")
 
-[node name="WPInstanced_3d8ae581" type="MultiMeshInstance3D" parent="." unique_id=1557012288]
+[node name="WPInstanced_3d8ae581" type="MultiMeshInstance3D" parent="." unique_id=268211080]
 multimesh = SubResource("MultiMesh_ccmyc")

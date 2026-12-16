@@ -27,20 +27,20 @@ instance_count = 17
 mesh = SubResource("BoxMesh_w0b3w")
 buffer = PackedFloat32Array(0.99999225, 0, -0.00393535, 44.682926, 0, 1, 0, 2, 0.00393535, 0, 0.99999225, 331.5667, -0.39570034, 0, 0.91837966, 93.776535, 0, 1, 0, 2, -0.91837966, 0, -0.39570034, 274.84564, -0.9727085, 0, -0.2320305, 67.54926, 0, 1, 0, 2, 0.2320305, 0, -0.9727085, 326.9746, 0.053557996, 0, 0.9985647, 68.72841, 0, 1, 0, 2, -0.9985647, 0, 0.053557996, 310.57285, -0.94397944, 0, 0.33000427, 87.22316, 0, 1, 0, 2, -0.33000427, 0, -0.94397944, 273.44122, -0.96360785, 0, -0.26731998, 18.008415, 0, 1, 0, 2, 0.26731998, 0, -0.96360785, 284.56097, -0.06139705, 0, 0.9981134, 83.28323, 0, 1, 0, 2, -0.9981134, 0, -0.06139705, 312.84436, -0.54281837, 0, -0.8398501, 100.05935, 0, 1, 0, 2, 0.8398501, 0, -0.54281837, 366.26178, -0.76230013, 0, -0.64722365, 19.337929, 0, 1, 0, 2, 0.64722365, 0, -0.76230013, 297.34552, 0.83321494, 0, 0.5529492, 57.339706, 0, 1, 0, 2, -0.5529492, 0, 0.83321494, 315.5044, 0.85952103, 0, 0.51110035, 47.596523, 0, 1, 0, 2, -0.51110035, 0, 0.85952103, 318.18137, -0.5098501, 0, -0.8602633, 58.43506, 0, 1, 0, 2, 0.8602633, 0, -0.5098501, 358.18335, -0.5557821, 0, -0.83132803, 48.497982, 0, 1, 0, 2, 0.83132803, 0, -0.5557821, 325.72244, -0.908725, 0, 0.41739532, 83.07805, 0, 1, 0, 2, -0.41739532, 0, -0.908725, 367.0556, 0.9413013, 0, 0.33756757, 95.22698, 0, 1, 0, 2, -0.33756757, 0, 0.9413013, 324.45587, -0.72947437, 0, -0.6840081, 23.164543, 0, 1, 0, 2, 0.6840081, 0, -0.72947437, 305.01465, 0.16877761, 0, -0.9856542, 77.29285, 0, 1, 0, 2, 0.9856542, 0, 0.16877761, 349.51437)
 
-[node name="CellRoot" type="WorldPartitionCellRoot" unique_id=251182837]
+[node name="CellRoot" type="WorldPartitionCellRoot" unique_id=408569130]
 cell_key = &"Main:L0:0,0,2"
 partition = &"Main"
 actor_guids = PackedStringArray("wp_bench_0_2")
 
-[node name="Content" type="Node3D" parent="." unique_id=1634046680]
+[node name="Content" type="Node3D" parent="." unique_id=593694242]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 64, 0, 320)
 metadata/wp_guid = "wp_bench_0_2"
 
-[node name="WPInstanced_55c98836" type="MultiMeshInstance3D" parent="." unique_id=559947324]
+[node name="WPInstanced_55c98836" type="MultiMeshInstance3D" parent="." unique_id=1562254743]
 multimesh = SubResource("MultiMesh_6thcv")
 
-[node name="WPInstanced_51a2f77e" type="MultiMeshInstance3D" parent="." unique_id=974973775]
+[node name="WPInstanced_51a2f77e" type="MultiMeshInstance3D" parent="." unique_id=518679253]
 multimesh = SubResource("MultiMesh_wwpfc")
 
-[node name="WPInstanced_3d8ae581" type="MultiMeshInstance3D" parent="." unique_id=1409519130]
+[node name="WPInstanced_3d8ae581" type="MultiMeshInstance3D" parent="." unique_id=160763362]
 multimesh = SubResource("MultiMesh_nmqwg")

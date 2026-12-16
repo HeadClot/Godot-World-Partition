@@ -26,6 +26,7 @@ void WorldPartitionCellRoot2D::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("capture_authored_state"), &WorldPartitionCellRoot2D::capture_authored_state);
 	ClassDB::bind_method(D_METHOD("apply_loaded_state"), &WorldPartitionCellRoot2D::apply_loaded_state);
 	ClassDB::bind_method(D_METHOD("apply_activated_state"), &WorldPartitionCellRoot2D::apply_activated_state);
+	ClassDB::bind_method(D_METHOD("set_cover_group_visible", "detail_key", "visible"), &WorldPartitionCellRoot2D::set_cover_group_visible);
 	ClassDB::bind_method(D_METHOD("has_content_changes"), &WorldPartitionCellRoot2D::has_content_changes);
 	ClassDB::bind_method(D_METHOD("harvest_delta"), &WorldPartitionCellRoot2D::harvest_delta);
 	ClassDB::bind_method(D_METHOD("apply_harvest_delta", "delta"), &WorldPartitionCellRoot2D::apply_harvest_delta);
@@ -369,4 +370,12 @@ void WorldPartitionCellRoot2D::apply_delta_impl(const Dictionary &p_delta, bool 
 	authored_guid_paths.clear();
 	collect_paths_2d(this, String(), authored_paths, &removed_paths, &authored_guid_paths, &removed_guid_set);
 	captured = true;
+}
+
+void WorldPartitionCellRoot2D::set_cover_group_visible(const StringName &p_detail_key, bool p_visible) {
+	String group_name = String("Cover_") + String(p_detail_key).replace(":", "_").replace(",", "_");
+	Node *group = get_node_or_null(NodePath(group_name));
+	if (group != nullptr) {
+		group->set("visible", p_visible);
+	}
 }
