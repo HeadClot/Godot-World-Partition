@@ -1,0 +1,12 @@
+[gd_scene format=3]
+
+[node name="CellRoot" type="WorldPartitionCellRoot" unique_id=1580721904]
+cell_key = &"Main:L0:0,0,0"
+partition = &"Main"
+actor_guids = PackedStringArray("wp_demo_delta_barrel")
+
+[node name="Content" type="Node3D" parent="." unique_id=1857356978]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 64, 0, 64)
+
+[node name="Barrel" type="Node3D" parent="Content" unique_id=320963886]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 0, 10)

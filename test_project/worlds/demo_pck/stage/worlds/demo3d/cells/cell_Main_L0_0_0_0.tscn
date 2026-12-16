@@ -1,0 +1,27 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_1vw7l"]
+albedo_color = Color(1, 0, 0, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_xot4j"]
+size = Vector3(24, 24, 24)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_kpp6m"]
+size = Vector3(24, 24, 24)
+
+[node name="CellRoot" type="WorldPartitionCellRoot" unique_id=1040156023]
+cell_key = &"Main:L0:0,0,0"
+partition = &"Main"
+actor_guids = PackedStringArray("wp_demo3d_0_0")
+
+[node name="Content" type="Node3D" parent="." unique_id=1149281371]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 64, 0, 64)
+
+[node name="Box" type="MeshInstance3D" parent="Content" unique_id=1267128180]
+material_override = SubResource("StandardMaterial3D_1vw7l")
+mesh = SubResource("BoxMesh_xot4j")
+
+[node name="Body" type="StaticBody3D" parent="Content" unique_id=1046766579]
+
+[node name="_CollisionShape3D_17" type="CollisionShape3D" parent="Content/Body" unique_id=247795913]
+shape = SubResource("BoxShape3D_kpp6m")

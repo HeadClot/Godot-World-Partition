@@ -12,10 +12,14 @@ config_version=5
 
 compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 
+[autoload]
+
+WPPCKLoader="*res://worlds/demo_pck/demo_pck_loader.gd"
+
 [application]
 
 config/name="Test_Project"
-run/main_scene="res://main.tscn"
+run/main_scene="res://worlds/demo3d/demo3d_runtime.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.svg"
 
@@ -28,7 +32,7 @@ import/use_multiple_threads=false
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/gut/plugin.cfg")
+enabled=PackedStringArray("res://addons/gut/plugin.cfg", "res://addons/world_partition/plugin.cfg")
 
 [rendering]
 

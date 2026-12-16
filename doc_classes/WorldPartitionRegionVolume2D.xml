@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="WorldPartitionRegionVolume2D" inherits="Node2D" api_type="extension" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/godotengine/godot/master/doc/class.xsd">
+	<brief_description>
+		Editor-only named region rect for organising a 2D authoring scene.
+	</brief_description>
+	<description>
+		Stripped by the builder from every generated scene; never shipped in cells or bootstrap. Regions are organisation/bookmark aids for the Phase 4 region dock.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="region_name" type="StringName" setter="set_region_name" getter="get_region_name" default="&amp;&quot;&quot;">
+			Region identifier shown in the editor. May be empty.
+		</member>
+		<member name="size" type="Vector2" setter="set_size" getter="get_size" default="Vector2(1024, 1024)">
+			Size of the region in pixels (x, y). Components must be finite and &gt; 0, or the old value is kept.
+		</member>
+	</members>
+</class>

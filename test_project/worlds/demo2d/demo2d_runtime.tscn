@@ -1,0 +1,21 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://worlds/demo2d/demo2d_main.gd" id="1_qufh1"]
+
+[sub_resource type="WorldPartitionPartition" id="WorldPartitionPartition_nw5fr"]
+name = &"Main"
+dimension = 1
+cell_size = 1024.0
+loading_range = 2048.0
+
+[sub_resource type="WorldPartitionSettings" id="WorldPartitionSettings_8qcti"]
+unload_dwell_seconds = 0.1
+source_poll_interval = 0.05
+partitions = Array[WorldPartitionPartition]([SubResource("WorldPartitionPartition_nw5fr")])
+
+[node name="Demo2DRuntime" type="Node2D" unique_id=391224119]
+script = ExtResource("1_qufh1")
+
+[node name="World" type="WorldPartitionWorld2D" parent="." unique_id=54605408]
+settings = SubResource("WorldPartitionSettings_8qcti")
+registry_path = "res://worlds/demo2d/demo2d_authoring_registry.res"

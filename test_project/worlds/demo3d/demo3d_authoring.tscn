@@ -1,0 +1,192 @@
+[gd_scene format=3]
+
+[sub_resource type="BoxMesh" id="BoxMesh_polar"]
+size = Vector3(24, 24, 24)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_i3k1k"]
+size = Vector3(24, 24, 24)
+
+[sub_resource type="BoxMesh" id="BoxMesh_gwyxn"]
+size = Vector3(24, 24, 24)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_imbcn"]
+size = Vector3(24, 24, 24)
+
+[sub_resource type="BoxMesh" id="BoxMesh_dplpy"]
+size = Vector3(24, 24, 24)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_rsdyo"]
+size = Vector3(24, 24, 24)
+
+[sub_resource type="BoxMesh" id="BoxMesh_qbi0j"]
+size = Vector3(24, 24, 24)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_7i5di"]
+size = Vector3(24, 24, 24)
+
+[sub_resource type="BoxMesh" id="BoxMesh_xot4j"]
+size = Vector3(24, 24, 24)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_kpp6m"]
+size = Vector3(24, 24, 24)
+
+[sub_resource type="BoxMesh" id="BoxMesh_0ql6h"]
+size = Vector3(24, 24, 24)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_c6hxw"]
+size = Vector3(24, 24, 24)
+
+[sub_resource type="BoxMesh" id="BoxMesh_8hbrt"]
+size = Vector3(24, 24, 24)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_6hsux"]
+size = Vector3(24, 24, 24)
+
+[sub_resource type="BoxMesh" id="BoxMesh_aqfdt"]
+size = Vector3(24, 24, 24)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_8vty6"]
+size = Vector3(24, 24, 24)
+
+[sub_resource type="BoxMesh" id="BoxMesh_mutit"]
+size = Vector3(24, 24, 24)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_58x4q"]
+size = Vector3(24, 24, 24)
+
+[node name="DemoWorld3D" type="Node3D" unique_id=1178755302]
+
+[node name="GameSystems" type="Node" parent="." unique_id=393245981]
+
+[node name="Sun" type="DirectionalLight3D" parent="." unique_id=437219793]
+
+[node name="VillageRegion" type="WorldPartitionRegionVolume" parent="." unique_id=2013035839]
+region_name = &"Village"
+size = Vector3(256, 32, 256)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 64, 0, 64)
+
+[node name="Marker_-1_-1" type="WorldPartitionMarker" parent="." unique_id=1003808797]
+guid = &"wp_demo3d_-1_-1"
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -64, 0, -64)
+
+[node name="Content" type="Node3D" parent="Marker_-1_-1" unique_id=1472011900]
+
+[node name="Box" type="MeshInstance3D" parent="Marker_-1_-1/Content" unique_id=1821395187]
+mesh = SubResource("BoxMesh_polar")
+
+[node name="Body" type="StaticBody3D" parent="Marker_-1_-1/Content" unique_id=1796099202]
+
+[node name="@CollisionShape3D@13" type="CollisionShape3D" parent="Marker_-1_-1/Content/Body" unique_id=898125064]
+shape = SubResource("BoxShape3D_i3k1k")
+
+[node name="Marker_-1_0" type="WorldPartitionMarker" parent="." unique_id=1610636106]
+guid = &"wp_demo3d_-1_0"
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -64, 0, 64)
+
+[node name="Content" type="Node3D" parent="Marker_-1_0" unique_id=1677220766]
+
+[node name="Box" type="MeshInstance3D" parent="Marker_-1_0/Content" unique_id=460175334]
+mesh = SubResource("BoxMesh_gwyxn")
+
+[node name="Body" type="StaticBody3D" parent="Marker_-1_0/Content" unique_id=2072620417]
+
+[node name="@CollisionShape3D@14" type="CollisionShape3D" parent="Marker_-1_0/Content/Body" unique_id=262129149]
+shape = SubResource("BoxShape3D_imbcn")
+
+[node name="Marker_-1_1" type="WorldPartitionMarker" parent="." unique_id=54054185]
+guid = &"wp_demo3d_-1_1"
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -64, 0, 192)
+
+[node name="Content" type="Node3D" parent="Marker_-1_1" unique_id=526435861]
+
+[node name="Box" type="MeshInstance3D" parent="Marker_-1_1/Content" unique_id=493157886]
+mesh = SubResource("BoxMesh_dplpy")
+
+[node name="Body" type="StaticBody3D" parent="Marker_-1_1/Content" unique_id=1979999668]
+
+[node name="@CollisionShape3D@15" type="CollisionShape3D" parent="Marker_-1_1/Content/Body" unique_id=57223290]
+shape = SubResource("BoxShape3D_rsdyo")
+
+[node name="Marker_0_-1" type="WorldPartitionMarker" parent="." unique_id=596870173]
+guid = &"wp_demo3d_0_-1"
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 64, 0, -64)
+
+[node name="Content" type="Node3D" parent="Marker_0_-1" unique_id=1081870366]
+
+[node name="Box" type="MeshInstance3D" parent="Marker_0_-1/Content" unique_id=1715374518]
+mesh = SubResource("BoxMesh_qbi0j")
+
+[node name="Body" type="StaticBody3D" parent="Marker_0_-1/Content" unique_id=1274222460]
+
+[node name="@CollisionShape3D@16" type="CollisionShape3D" parent="Marker_0_-1/Content/Body" unique_id=1777945539]
+shape = SubResource("BoxShape3D_7i5di")
+
+[node name="Marker_0_0" type="WorldPartitionMarker" parent="." unique_id=1657672022]
+guid = &"wp_demo3d_0_0"
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 64, 0, 64)
+
+[node name="Content" type="Node3D" parent="Marker_0_0" unique_id=1737532304]
+
+[node name="Box" type="MeshInstance3D" parent="Marker_0_0/Content" unique_id=787600730]
+mesh = SubResource("BoxMesh_xot4j")
+
+[node name="Body" type="StaticBody3D" parent="Marker_0_0/Content" unique_id=1817959590]
+
+[node name="@CollisionShape3D@17" type="CollisionShape3D" parent="Marker_0_0/Content/Body" unique_id=643490834]
+shape = SubResource("BoxShape3D_kpp6m")
+
+[node name="Marker_0_1" type="WorldPartitionMarker" parent="." unique_id=1571734583]
+guid = &"wp_demo3d_0_1"
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 64, 0, 192)
+
+[node name="Content" type="Node3D" parent="Marker_0_1" unique_id=1208916806]
+
+[node name="Box" type="MeshInstance3D" parent="Marker_0_1/Content" unique_id=116884185]
+mesh = SubResource("BoxMesh_0ql6h")
+
+[node name="Body" type="StaticBody3D" parent="Marker_0_1/Content" unique_id=1809371741]
+
+[node name="@CollisionShape3D@18" type="CollisionShape3D" parent="Marker_0_1/Content/Body" unique_id=808567454]
+shape = SubResource("BoxShape3D_c6hxw")
+
+[node name="Marker_1_-1" type="WorldPartitionMarker" parent="." unique_id=266585452]
+guid = &"wp_demo3d_1_-1"
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 192, 0, -64)
+
+[node name="Content" type="Node3D" parent="Marker_1_-1" unique_id=1035912688]
+
+[node name="Box" type="MeshInstance3D" parent="Marker_1_-1/Content" unique_id=1772011167]
+mesh = SubResource("BoxMesh_8hbrt")
+
+[node name="Body" type="StaticBody3D" parent="Marker_1_-1/Content" unique_id=2108032646]
+
+[node name="@CollisionShape3D@19" type="CollisionShape3D" parent="Marker_1_-1/Content/Body" unique_id=1830528841]
+shape = SubResource("BoxShape3D_6hsux")
+
+[node name="Marker_1_0" type="WorldPartitionMarker" parent="." unique_id=1400425519]
+guid = &"wp_demo3d_1_0"
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 192, 0, 64)
+
+[node name="Content" type="Node3D" parent="Marker_1_0" unique_id=9074080]
+
+[node name="Box" type="MeshInstance3D" parent="Marker_1_0/Content" unique_id=1490389082]
+mesh = SubResource("BoxMesh_aqfdt")
+
+[node name="Body" type="StaticBody3D" parent="Marker_1_0/Content" unique_id=2067847948]
+
+[node name="@CollisionShape3D@20" type="CollisionShape3D" parent="Marker_1_0/Content/Body" unique_id=1281947852]
+shape = SubResource("BoxShape3D_8vty6")
+
+[node name="Marker_1_1" type="WorldPartitionMarker" parent="." unique_id=2109982561]
+guid = &"wp_demo3d_1_1"
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 192, 0, 192)
+
+[node name="Content" type="Node3D" parent="Marker_1_1" unique_id=669335925]
+
+[node name="Box" type="MeshInstance3D" parent="Marker_1_1/Content" unique_id=1734821018]
+mesh = SubResource("BoxMesh_mutit")
+
+[node name="Body" type="StaticBody3D" parent="Marker_1_1/Content" unique_id=1968155595]
+
+[node name="@CollisionShape3D@21" type="CollisionShape3D" parent="Marker_1_1/Content/Body" unique_id=1082767390]
+shape = SubResource("BoxShape3D_58x4q")

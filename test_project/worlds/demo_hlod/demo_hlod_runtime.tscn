@@ -1,0 +1,11 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://worlds/demo_hlod/demo_hlod_main.gd" id="1_quibo"]
+[ext_resource type="WorldPartitionSettings" path="res://worlds/demo_hlod/bench_settings.tres" id="2_o3ys1"]
+
+[node name="DemoHLODRuntime" type="Node3D" unique_id=246068636]
+script = ExtResource("1_quibo")
+
+[node name="World" type="WorldPartitionWorld" parent="." unique_id=1413731163]
+settings = ExtResource("2_o3ys1")
+registry_path = "res://worlds/demo_hlod/bench_authoring_registry.res"

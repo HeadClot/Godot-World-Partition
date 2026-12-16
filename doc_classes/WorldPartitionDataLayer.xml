@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="WorldPartitionDataLayer" inherits="Resource" api_type="extension" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/godotengine/godot/master/doc/class.xsd">
+	<brief_description>
+		A named content filter layered on top of spatial streaming.
+	</brief_description>
+	<description>
+		The project-wide asset for one data layer: its stable id, whether it is an editor-only organisation layer or a runtime layer whose state gameplay can change, which side of a multiplayer session considers it, its debug colour, and its parent in the layer hierarchy. The per-world instance state (initial runtime state) lives in the world registry, not here. An actor's effective state is the minimum of its spatial streaming state and its layers' effective states, combined with the world logic operator; a child layer's effective state is further capped by its ancestors. Hierarchy cycles are a build-time validation (a direct self-parent is refused here). Its contract is pinned by [code]test_project/tests/test_world_partition_data_layer.gd[/code].
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="debug_color" type="Color" setter="set_debug_color" getter="get_debug_color" default="Color(1, 1, 1, 1)">
+			Colour used for this layer in editor and debug displays.
+		</member>
+		<member name="display_name" type="String" setter="set_display_name" getter="get_display_name" default="&quot;&quot;">
+			Human-readable name shown in the editor. The stable identity used by registries and saves is [member id], not this.
+		</member>
+		<member name="id" type="StringName" setter="set_id" getter="get_id" default="&amp;&quot;&quot;">
+			Stable identifier of this layer asset, referenced by the world registry and by actors. Must not be empty; an empty assignment is refused and the old value kept.
+		</member>
+		<member name="kind" type="int" setter="set_kind" getter="get_kind" default="1">
+			Whether this is an [constant KIND_EDITOR] layer (organisation only, never present in exported games) or a [constant KIND_RUNTIME] layer (state settable at runtime for quests, events and world variants). Other values are refused.
+		</member>
+		<member name="load_filter" type="int" setter="set_load_filter" getter="get_load_filter" default="0">
+			Which side considers this runtime layer: [constant FILTER_BOTH] (both client and server, client state replicated from the server), [constant FILTER_CLIENT_ONLY], or [constant FILTER_SERVER_ONLY] (local to that side, not replicated, and cannot join a hierarchy). Other values are refused.
+		</member>
+		<member name="parent" type="WorldPartitionDataLayer" setter="set_parent" getter="get_parent">
+			Parent layer in the hierarchy. The effective state of a layer is the minimum of its own state and its ancestors'. Assigning the layer to itself is refused; null clears the parent.
+		</member>
+	</members>
+	<constants>
+		<constant name="KIND_EDITOR" value="0" enum="Kind">
+			Editor-only organisation layer: loadable in the editor to isolate working sets, never available in exported games.
+		</constant>
+		<constant name="KIND_RUNTIME" value="1" enum="Kind">
+			Runtime layer: its state can be loaded, activated and unloaded by gameplay code at runtime. This is the default.
+		</constant>
+		<constant name="FILTER_BOTH" value="0" enum="LoadFilter">
+			Both client and server consider the layer; in a networked game the client runtime state is replicated from the server. This is the default.
+		</constant>
+		<constant name="FILTER_CLIENT_ONLY" value="1" enum="LoadFilter">
+			Only clients consider the layer; it is local to each client and cannot be part of a hierarchy.
+		</constant>
+		<constant name="FILTER_SERVER_ONLY" value="2" enum="LoadFilter">
+			Only the server considers the layer; it is local to the server and cannot be part of a hierarchy.
+		</constant>
+	</constants>
+</class>

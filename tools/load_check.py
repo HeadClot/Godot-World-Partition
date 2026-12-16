@@ -102,6 +102,11 @@ BENIGN = [
         # Godot's own iOS export, also for a project without any plugin (4.7.2, probed):
         r"Property not found: application/boot_splash/fullsize",
         r"\.ipa can only be built on macOS",  # an iOS export elsewhere: the Xcode project is the result
+        # Godot 4.8's headless editor while exiting after a load (probed on
+        # 4.8-stable-mono, Windows, 2026-12-15): it asks for this Android setting
+        # before EditorSettings exists. The loaded line is already printed and the
+        # game run is clean; the same wording for any other setting still fails.
+        r'EditorSettings not instantiated yet when getting setting "export/android/shutdown_adb_on_exit"',
         # The summary line of an export that warned: the warnings themselves are checked one by one.
         r"Project export for preset .* completed with warnings",
     )

@@ -1,0 +1,9 @@
+[gd_resource type="WorldPartitionSettings" format=3]
+
+[sub_resource type="WorldPartitionPartition" id="WorldPartitionPartition_ajnhp"]
+name = &"Main"
+
+[resource]
+unload_dwell_seconds = 0.1
+source_poll_interval = 0.05
+partitions = Array[WorldPartitionPartition]([SubResource("WorldPartitionPartition_ajnhp")])

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="WorldPartitionHLODLayer" inherits="Resource" api_type="extension" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/godotengine/godot/master/doc/class.xsd">
+	<brief_description>
+		How one HLOD layer's distant proxies are generated.
+	</brief_description>
+	<description>
+		One HLOD layer: how the proxies that stand in for distant, unloaded cells are produced. [constant TYPE_INSTANCING] replaces source meshes with per-HLOD-cell instanced meshes; [constant TYPE_CUSTOM] places a hand-authored [member proxy_scene] instead; [constant TYPE_NONE] generates nothing. Merged and simplified mesh generation is a post-v1 stretch goal, so those values are refused here. The builder validates combinations (for example, a Custom layer without a proxy scene); the setters refuse only malformed values. Its contract is pinned by [code]test_project/tests/test_world_partition_hlod_layer.gd[/code].
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="editor_loading_behavior" type="int" setter="set_editor_loading_behavior" getter="get_editor_loading_behavior" default="0">
+			Whether this layer's HLOD proxies load in the editor: [constant EDITOR_DEFAULT] (instancing layers stay unloaded unless non-spatial, others load), [constant EDITOR_ALWAYS_LOADED], or [constant EDITOR_NEVER_LOADED]. Other values are refused.
+		</member>
+		<member name="hlod_material_override" type="Material" setter="set_hlod_material_override" getter="get_hlod_material_override">
+			Material applied to generated proxy meshes instead of the source materials. Null keeps source materials. Only generated mesh layer types use it; the builder reports misuse.
+		</member>
+		<member name="id" type="StringName" setter="set_id" getter="get_id" default="&amp;&quot;&quot;">
+			Stable identifier of this layer asset, referenced by HLOD setups and the registry. Must not be empty; an empty assignment is refused and the old value kept.
+		</member>
+		<member name="min_extent_filter" type="float" setter="set_min_extent_filter" getter="get_min_extent_filter" default="0.0">
+			Instancing layers only: instances whose largest extent is below this size (world units: metres in 3D, pixels in 2D) are excluded from the proxy. 0 disables filtering. Negative or non-finite values are refused.
+		</member>
+		<member name="proxy_scene" type="PackedScene" setter="set_proxy_scene" getter="get_proxy_scene">
+			Hand-authored proxy scene placed by the builder for [constant TYPE_CUSTOM] layers, instanced at the source actor's anchor. Unused by other types; the builder validates that a Custom layer has one.
+		</member>
+		<member name="type" type="int" setter="set_type" getter="get_type" default="0">
+			Proxy generation type: [constant TYPE_NONE], [constant TYPE_INSTANCING], or [constant TYPE_CUSTOM]. Other values are refused.
+		</member>
+	</members>
+	<constants>
+		<constant name="TYPE_NONE" value="0" enum="HLODType">
+			No proxies are generated for this layer; actors on it show nothing at distance. This is the default.
+		</constant>
+		<constant name="TYPE_INSTANCING" value="1" enum="HLODType">
+			Source static meshes are replaced by instanced meshes (one instanced draw per mesh per HLOD cell), ideal for foliage and repeated props.
+		</constant>
+		<constant name="TYPE_CUSTOM" value="2" enum="HLODType">
+			Hand-authored proxy scenes ([member proxy_scene]) stand in for the source actors.
+		</constant>
+		<constant name="EDITOR_DEFAULT" value="0" enum="EditorLoadingBehavior">
+			Instancing layers are not loaded in the editor unless non-spatially loaded; other layer types are loaded. This is the default.
+		</constant>
+		<constant name="EDITOR_ALWAYS_LOADED" value="1" enum="EditorLoadingBehavior">
+			Always load this layer's proxies in the editor. Warning: an instancing layer loaded this way can pull in many source assets.
+		</constant>
+		<constant name="EDITOR_NEVER_LOADED" value="2" enum="EditorLoadingBehavior">
+			Never load this layer's proxies in the editor.
+		</constant>
+	</constants>
+</class>

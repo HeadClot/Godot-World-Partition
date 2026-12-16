@@ -1,0 +1,11 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://worlds/demo_delta/demo_delta_main.gd" id="1_xrha0"]
+[ext_resource type="WorldPartitionSettings" path="res://worlds/demo3d/demo3d_settings.tres" id="2_p2ogc"]
+
+[node name="DemoDeltaRuntime" type="Node3D" unique_id=1207656095]
+script = ExtResource("1_xrha0")
+
+[node name="World" type="WorldPartitionWorld" parent="." unique_id=18970872]
+settings = ExtResource("2_p2ogc")
+registry_path = "res://worlds/demo_delta/demo_delta_authoring_registry.res"

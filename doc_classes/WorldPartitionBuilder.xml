@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="WorldPartitionBuilder" inherits="RefCounted" api_type="extension" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/godotengine/godot/master/doc/class.xsd">
+	<brief_description>
+		Builds generated cell scenes, a bootstrap scene and a registry from an authoring scene.
+	</brief_description>
+	<description>
+		The same code path runs from the editor dock, @tool scripts and headless CI ([code]addons/world_partition/cli/build_cells.gd[/code]). Pipeline: load the authoring scene off-tree, inventory markers and GUIDs, validate (E1 cross-cell references, E2 marker problems, E3 scene/registry problems; warnings W1 spill, W3 oversized cells, W4 Phase-3 or inapplicable options, W-2D1 point-fallback 2D bounds; E-2D1 int16-overflowing TileMapLayers), assign cells by the loose-grid centre rule, split with PackedScene.pack(), and write a deterministic registry (build_hash covers cell keys, content hashes and GUIDs; no timestamps). Validation errors abort before anything is written. Unchanged cells are skipped by content hash unless force_rebuild is set. Hand-authored overrides under overrides/ are kept when their cell key and actor GUID set match, and fail with E3 otherwise. Reports are Dictionaries with ok, errors, warnings, cells, packed_cells, skipped_cells, overrides_kept, guids_added, guids_removed, bootstrap_path, registry_path and build_hash. Options: settings (WorldPartitionSettings; falls back to the world node's settings, then a default Main partition), report_only, force_rebuild, fail_on_warning, assign_missing_guids, max_cell_nodes, transformers (accepted; instancing is Phase 3) and layer_instances. The contract is pinned by [code]test_project/tests/test_world_partition_builder.gd[/code].
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="build_cells">
+			<return type="Dictionary" />
+			<param index="0" name="world_scene_path" type="String" />
+			<param index="1" name="output_dir" type="String" />
+			<param index="2" name="options" type="Dictionary" />
+			<description>
+				Builds cells, bootstrap and registry from [param world_scene_path] into [param output_dir] (cells/, bootstrap.tscn, hlod/ when the partition declares HLOD setups, &lt;scene&gt;_registry.res) and returns the report Dictionary (including hlod_cells and visibility_pairs). With report_only in options it validates and assigns without writing. On validation errors nothing is overwritten. The transformers option accepts instancing (FR-10 ISM cell transformer, 3D only; 2D warns W4) and visibility_auto_range &gt; 0 enables the opt-in T3.6 proxy/detail visibility-range pairing.
+			</description>
+		</method>
+		<method name="build_hlod">
+			<return type="Dictionary" />
+			<param index="0" name="world_scene_path" type="String" />
+			<param index="1" name="output_dir" type="String" />
+			<param index="2" name="options" type="Dictionary" />
+			<description>
+				Runs the full build pipeline including HLOD generation (Phase 3): when the partition declares HLOD setups, instancing layers emit per-HLOD-cell MultiMeshInstance3D groups (spatially partitioned, min_extent_filter applied) and custom layers instance the designer proxy scene at each covered actor's anchor. Returns the same report as build_cells, with hlod_cells counting generated HLOD cells.
+			</description>
+		</method>
+		<method name="validate_registry" qualifiers="static">
+			<return type="Dictionary" />
+			<param index="0" name="registry_path" type="String" />
+			<description>
+				Export gate (static): loads [param registry_path] and reports ok=false with named errors when the registry is missing/unloadable, its schema_version is not the supported one, a cell key is duplicated, or a cell scene file does not exist. This is the check CI runs before exporting (see the exported-game limitation note in the editor plugin).
+			</description>
+		</method>
+		<method name="validate_world">
+			<return type="Dictionary" />
+			<param index="0" name="world_scene_path" type="String" />
+			<param index="1" name="options" type="Dictionary" />
+			<description>
+				Runs inventory, validation and cell assignment for [param world_scene_path] without writing anything, and returns the report. Pass output_dir in options to also validate FR-9 overrides sitting in that directory.
+			</description>
+		</method>
+	</methods>
+</class>

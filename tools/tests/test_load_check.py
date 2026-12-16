@@ -31,6 +31,23 @@ class ProblemsTest(unittest.TestCase):
         self.assertEqual(load_check.problems(f"{LOADED}\n", 0, need_game=False), [])
         self.assertTrue(load_check.problems("Godot Engine\n", 0, need_game=False))
 
+    def test_the_48_editor_exit_editor_settings_line_passes(self) -> None:
+        # Probed 2026-12-15 on Godot 4.8-stable-mono (Windows): the headless editor
+        # prints this while exiting, after the loaded line; the game run is clean.
+        noise = (
+            'ERROR: EditorSettings not instantiated yet when getting setting '
+            '"export/android/shutdown_adb_on_exit".\n'
+        )
+        self.assertEqual(load_check.problems(f"{LOADED}\n" + noise, 0, need_game=False), [])
+        other = (
+            'ERROR: EditorSettings not instantiated yet when getting setting '
+            '"some/other_setting".\n'
+        )
+        self.assertTrue(
+            load_check.problems(f"{LOADED}\n" + other, 0, need_game=False),
+            "only the shutdown_adb_on_exit line is benign",
+        )
+
     def test_every_failure_is_named(self) -> None:
         cases = {
             "no loaded line": (CLEAN.replace(LOADED + "\n", "", 1).replace(f"GODOTPP_CHECK_OK {LOADED}", "x"), 0),

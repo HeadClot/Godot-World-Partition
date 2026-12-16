@@ -1,0 +1,11 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://worlds/demo_pck/demo_pck_main.gd" id="1_xfqn8"]
+[ext_resource type="WorldPartitionSettings" path="res://worlds/demo3d/demo3d_settings.tres" id="2_50wb0"]
+
+[node name="DemoPCKRuntime" type="Node3D" unique_id=661894900]
+script = ExtResource("1_xfqn8")
+
+[node name="World" type="WorldPartitionWorld" parent="." unique_id=2042194373]
+settings = ExtResource("2_50wb0")
+registry_path = "res://worlds/demo3d/demo3d_authoring_registry.res"

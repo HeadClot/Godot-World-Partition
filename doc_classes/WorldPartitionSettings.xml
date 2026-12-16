@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="WorldPartitionSettings" inherits="Resource" api_type="extension" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/godotengine/godot/master/doc/class.xsd">
+	<brief_description>
+		Streaming budgets and world-wide switches for a World Partition world.
+	</brief_description>
+	<description>
+		Holds the runtime partition streaming is tuned with: how many cells may load at once, how much main-thread time one frame may spend instantiating them, how long an out-of-range cell lingers before unloading, and how an actor belonging to several runtime data layers is decided. Every setter refuses an out-of-range value with one error and keeps the old value. Its contract is pinned by [code]test_project/tests/test_world_partition_settings.gd[/code].
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="angle_importance_weight" type="float" setter="set_angle_importance_weight" getter="get_angle_importance_weight" default="0.25">
+			Weight (0 to 1) of the angle between a streaming source and a cell in that cell's streaming priority: 0 ignores facing, 1 makes cells the source faces load first. Values outside 0 to 1 are refused.
+		</member>
+		<member name="default_hlod_layer" type="WorldPartitionHLODLayer" setter="set_default_hlod_layer" getter="get_default_hlod_layer">
+			HLOD layer assigned to actors that do not name one themselves. Null means no default; the builder reports actors with no layer at all.
+		</member>
+		<member name="frame_budget_ms" type="float" setter="set_frame_budget_ms" getter="get_frame_budget_ms" default="4.0">
+			Maximum main-thread milliseconds per frame spent instantiating, activating and unloading cells; leftover work continues next frame. Must be a finite number greater than 0.
+		</member>
+		<member name="hlod_warmup_frames" type="int" setter="set_hlod_warmup_frames" getter="get_hlod_warmup_frames" default="5">
+			Frames a cell's unload is delayed while its HLOD proxy finishes loading, so the swap to the proxy never shows a hole. 0 disables the delay. Negative values are refused.
+		</member>
+		<member name="logic_operator" type="int" setter="set_logic_operator" getter="get_logic_operator" default="0">
+			Decides an actor that belongs to several runtime data layers: [constant LOGIC_OR] needs any one layer loaded, [constant LOGIC_AND] needs all of them. Other values are refused.
+		</member>
+		<member name="max_concurrent_loads" type="int" setter="set_max_concurrent_loads" getter="get_max_concurrent_loads" default="4">
+			How many cell scenes may be loading (threaded) at the same time. Must be at least 1.
+		</member>
+		<member name="max_loaded_inactive_cells" type="int" setter="set_max_loaded_inactive_cells" getter="get_max_loaded_inactive_cells" default="256">
+			Cap on cells kept instantiated but inactive (loaded, not activated) as staging near the player. 0 keeps none staged. Negative values are refused.
+		</member>
+		<member name="partitions" type="WorldPartitionPartition[]" setter="set_partitions" getter="get_partitions" default="[]">
+			Runtime partitions of this world, in order. Start with a single partition; more than one can hurt streaming performance. An array containing a null entry is refused as a whole and the old value kept.
+		</member>
+		<member name="show_grid_in_editor" type="bool" setter="set_show_grid_in_editor" getter="get_show_grid_in_editor" default="false">
+			Draws the partition grid in the editor viewport. Editor-only convenience; has no effect in exported games.
+		</member>
+		<member name="source_poll_interval" type="float" setter="set_source_poll_interval" getter="get_source_poll_interval" default="0.1">
+			Seconds between streaming-source samples; the desired cell set is recomputed only for sources that actually moved. Must be a finite number greater than 0.
+		</member>
+		<member name="unload_dwell_seconds" type="float" setter="set_unload_dwell_seconds" getter="get_unload_dwell_seconds" default="2.0">
+			Seconds a cell stays loaded after every streaming source has left its range, so hovering on a cell border does not thrash loads. 0 unloads immediately. Negative values are refused.
+		</member>
+	</members>
+	<constants>
+		<constant name="LOGIC_OR" value="0" enum="LogicOperator">
+			An actor is loaded or activated as soon as any of its runtime data layers is. This is the default.
+		</constant>
+		<constant name="LOGIC_AND" value="1" enum="LogicOperator">
+			An actor is loaded or activated only when all of its runtime data layers are.
+		</constant>
+	</constants>
+</class>

@@ -1,0 +1,12 @@
+[gd_scene format=3]
+
+[node name="CellRoot" type="WorldPartitionCellRoot2D" unique_id=2132863160]
+cell_key = &"Main:L0:1,0,0"
+partition = &"Main"
+actor_guids = PackedStringArray("wp_demo2d_1")
+
+[node name="Content" type="Node2D" parent="." unique_id=2113444624]
+position = Vector2(1536, 512)
+
+[node name="Ground" type="Polygon2D" parent="Content" unique_id=1142507014]
+polygon = PackedVector2Array(-64, -64, 64, -64, 64, 64, -64, 64)

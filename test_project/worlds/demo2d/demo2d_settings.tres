@@ -1,0 +1,12 @@
+[gd_resource type="WorldPartitionSettings" format=3]
+
+[sub_resource type="WorldPartitionPartition" id="WorldPartitionPartition_nw5fr"]
+name = &"Main"
+dimension = 1
+cell_size = 1024.0
+loading_range = 2048.0
+
+[resource]
+unload_dwell_seconds = 0.1
+source_poll_interval = 0.05
+partitions = Array[WorldPartitionPartition]([SubResource("WorldPartitionPartition_nw5fr")])

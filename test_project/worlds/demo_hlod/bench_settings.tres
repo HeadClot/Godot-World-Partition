@@ -1,0 +1,52 @@
+[gd_resource type="WorldPartitionSettings" format=3]
+
+[sub_resource type="WorldPartitionHLODLayer" id="WorldPartitionHLODLayer_qkoa4"]
+id = &"PropsInst"
+type = 1
+
+[sub_resource type="WorldPartitionHLODSetup" id="WorldPartitionHLODSetup_3coee"]
+name = &"HLOD0"
+layers = Array[WorldPartitionHLODLayer]([SubResource("WorldPartitionHLODLayer_qkoa4")])
+
+[sub_resource type="BoxMesh" id="BoxMesh_dq5ea"]
+size = Vector3(120, 30, 40)
+
+[sub_resource type="BoxMesh" id="BoxMesh_2cpws"]
+size = Vector3(120, 45, 40)
+
+[sub_resource type="BoxMesh" id="BoxMesh_f1v4e"]
+size = Vector3(120, 60, 40)
+
+[sub_resource type="PackedScene" id="PackedScene_vdisb"]
+_bundled = {
+"conn_count": 0,
+"conns": PackedInt32Array(),
+"editable_instances": [],
+"id_paths": [],
+"names": PackedStringArray("FarProxy", "Node3D", "Block_0", "transform", "mesh", "MeshInstance3D", "Block_1", "Block_2"),
+"node_count": 4,
+"node_ids": PackedInt32Array(53715565, 195179725, 2058476570, 639191105),
+"node_paths": [],
+"nodes": PackedInt32Array(-1, -1, 1, 0, -1, 0, 0, 0, 0, 5, 2, -1, 2, 3, 0, 4, 1, 0, 0, 0, 5, 6, -1, 2, 3, 2, 4, 3, 0, 0, 0, 5, 7, -1, 2, 3, 4, 4, 5, 0),
+"variants": [Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -60, 15, 0), SubResource("BoxMesh_dq5ea"), Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 15, 0), SubResource("BoxMesh_2cpws"), Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 60, 15, 0), SubResource("BoxMesh_f1v4e")],
+"version": 3
+}
+
+[sub_resource type="WorldPartitionHLODLayer" id="WorldPartitionHLODLayer_x6jbo"]
+id = &"FarCustom"
+type = 2
+proxy_scene = SubResource("PackedScene_vdisb")
+
+[sub_resource type="WorldPartitionHLODSetup" id="WorldPartitionHLODSetup_jo2xn"]
+name = &"HLOD1"
+layers = Array[WorldPartitionHLODLayer]([SubResource("WorldPartitionHLODLayer_x6jbo")])
+
+[sub_resource type="WorldPartitionPartition" id="WorldPartitionPartition_jpmhr"]
+name = &"Main"
+hlod_setups = Array[WorldPartitionHLODSetup]([SubResource("WorldPartitionHLODSetup_3coee"), SubResource("WorldPartitionHLODSetup_jo2xn")])
+
+[resource]
+unload_dwell_seconds = 0.1
+source_poll_interval = 0.05
+partitions = Array[WorldPartitionPartition]([SubResource("WorldPartitionPartition_jpmhr")])
+default_hlod_layer = SubResource("WorldPartitionHLODLayer_qkoa4")

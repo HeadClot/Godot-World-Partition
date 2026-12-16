@@ -36,8 +36,9 @@ test_project/addons/**/LICENSE*
 
 # Test runs (tools/run_tests.py --report, sanitizer objects, probes)
 test_project/test_results/
-# Exports (python setup.py export-web)
+# Exports (python setup.py export-web; the demo's Windows preset)
 test_project/export/
+test_project/exported/
 
 # The selected Godot, linked for the editor debug configurations (python setup.py link-godot)
 .godot-bin/

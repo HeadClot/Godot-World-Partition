@@ -1,0 +1,78 @@
+[configuration]
+entry_symbol = "godot_world_partition_init"
+compatibility_minimum = "4.8"
+reloadable = false
+
+[libraries]
+; Relative paths ensure that our GDExtension can be placed anywhere in the project directory.
+macos.debug = "./bin/macos/libgodot_world_partition.macos.template_debug.single.framework"
+macos.release = "./bin/macos/libgodot_world_partition.macos.template_release.single.framework"
+
+
+ios.debug = "./bin/ios/libgodot_world_partition.ios.template_debug.single.xcframework"
+ios.release = "./bin/ios/libgodot_world_partition.ios.template_release.single.xcframework"
+
+
+windows.debug.x86_32 = "./bin/windows/godot_world_partition.windows.template_debug.x86_32.single.dll"
+windows.release.x86_32 = "./bin/windows/godot_world_partition.windows.template_release.x86_32.single.dll"
+
+windows.debug.x86_64 = "./bin/windows/godot_world_partition.windows.template_debug.x86_64.single.dll"
+windows.release.x86_64 = "./bin/windows/godot_world_partition.windows.template_release.x86_64.single.dll"
+
+windows.debug.arm64 = "./bin/windows/godot_world_partition.windows.template_debug.arm64.single.dll"
+windows.release.arm64 = "./bin/windows/godot_world_partition.windows.template_release.arm64.single.dll"
+
+
+linux.debug.x86_32 = "./bin/linux/libgodot_world_partition.linux.template_debug.x86_32.single.so"
+linux.release.x86_32 = "./bin/linux/libgodot_world_partition.linux.template_release.x86_32.single.so"
+
+linux.debug.x86_64 = "./bin/linux/libgodot_world_partition.linux.template_debug.x86_64.single.so"
+linux.release.x86_64 = "./bin/linux/libgodot_world_partition.linux.template_release.x86_64.single.so"
+
+linux.debug.arm32 = "./bin/linux/libgodot_world_partition.linux.template_debug.arm32.single.so"
+linux.release.arm32 = "./bin/linux/libgodot_world_partition.linux.template_release.arm32.single.so"
+
+linux.debug.arm64 = "./bin/linux/libgodot_world_partition.linux.template_debug.arm64.single.so"
+linux.release.arm64 = "./bin/linux/libgodot_world_partition.linux.template_release.arm64.single.so"
+
+
+android.debug.x86_64 = "./bin/android/libgodot_world_partition.android.template_debug.x86_64.single.so"
+android.release.x86_64 = "./bin/android/libgodot_world_partition.android.template_release.x86_64.single.so"
+
+android.debug.arm64 = "./bin/android/libgodot_world_partition.android.template_debug.arm64.single.so"
+android.release.arm64 = "./bin/android/libgodot_world_partition.android.template_release.arm64.single.so"
+
+android.debug.arm32 = "./bin/android/libgodot_world_partition.android.template_debug.arm32.single.so"
+android.release.arm32 = "./bin/android/libgodot_world_partition.android.template_release.arm32.single.so"
+
+android.debug.x86_32 = "./bin/android/libgodot_world_partition.android.template_debug.x86_32.single.so"
+android.release.x86_32 = "./bin/android/libgodot_world_partition.android.template_release.x86_32.single.so"
+
+
+web.debug.threads.wasm32 = "./bin/web/libgodot_world_partition.web.template_debug.wasm32.threads.single.wasm"
+web.release.threads.wasm32 = "./bin/web/libgodot_world_partition.web.template_release.wasm32.threads.single.wasm"
+
+web.debug.wasm32 = "./bin/web/libgodot_world_partition.web.template_debug.wasm32.single.wasm"
+web.release.wasm32 = "./bin/web/libgodot_world_partition.web.template_release.wasm32.single.wasm"
+
+[icons]
+ItemData = "./icons/ItemData.svg"
+WorldPartitionBookmark = "./icons/WorldPartitionBookmark.svg"
+WorldPartitionBuilder = "./icons/WorldPartitionBuilder.svg"
+WorldPartitionCellDesc = "./icons/WorldPartitionCellDesc.svg"
+WorldPartitionCellRoot = "./icons/WorldPartitionCellRoot.svg"
+WorldPartitionCellRoot2D = "./icons/WorldPartitionCellRoot2D.svg"
+WorldPartitionDataLayer = "./icons/WorldPartitionDataLayer.svg"
+WorldPartitionHLODLayer = "./icons/WorldPartitionHLODLayer.svg"
+WorldPartitionHLODSetup = "./icons/WorldPartitionHLODSetup.svg"
+WorldPartitionMarker = "./icons/WorldPartitionMarker.svg"
+WorldPartitionMarker2D = "./icons/WorldPartitionMarker2D.svg"
+WorldPartitionPartition = "./icons/WorldPartitionPartition.svg"
+WorldPartitionRegionVolume = "./icons/WorldPartitionRegionVolume.svg"
+WorldPartitionRegionVolume2D = "./icons/WorldPartitionRegionVolume2D.svg"
+WorldPartitionRegistry = "./icons/WorldPartitionRegistry.svg"
+WorldPartitionSettings = "./icons/WorldPartitionSettings.svg"
+WorldPartitionSource = "./icons/WorldPartitionSource.svg"
+WorldPartitionSource2D = "./icons/WorldPartitionSource2D.svg"
+WorldPartitionWorld = "./icons/WorldPartitionWorld.svg"
+WorldPartitionWorld2D = "./icons/WorldPartitionWorld2D.svg"

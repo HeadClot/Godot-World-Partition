@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="WorldPartitionBookmark" inherits="Resource" api_type="extension" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/godotengine/godot/master/doc/class.xsd">
+	<brief_description>
+		An editor bookmark: a region rect plus the camera that framed it.
+	</brief_description>
+	<description>
+		Saved by the region dock (addons/world_partition) as .tres files under res://worlds/bookmarks and restored on demand: rect re-applied to the canvas, HLOD toggles set from enabled_hlod_levels, editor camera restored from camera_transform. Editor-only bookkeeping; shipped games never load bookmarks.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="camera_transform" type="Transform3D" setter="set_camera_transform" getter="get_camera_transform" default="Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)">
+			Editor camera transform at capture time. In 2D the origin is the canvas centre in world coordinates and the basis scale is the canvas zoom.
+		</member>
+		<member name="enabled_hlod_levels" type="PackedInt32Array" setter="set_enabled_hlod_levels" getter="get_enabled_hlod_levels" default="PackedInt32Array()">
+			HLOD setup indices enabled when the bookmark was captured, restored by the dock's per-setup toggles. Must not contain negative levels.
+		</member>
+		<member name="region_rect" type="Rect2" setter="set_region_rect" getter="get_region_rect" default="Rect2(0, 0, 0, 0)">
+			World-plane region rectangle (X/Z in 3D, X/Y in 2D) framed by this bookmark. Components must be finite.
+		</member>
+	</members>
+</class>

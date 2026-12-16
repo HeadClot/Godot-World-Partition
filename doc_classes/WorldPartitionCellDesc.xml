@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="WorldPartitionCellDesc" inherits="Resource" api_type="extension" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/godotengine/godot/master/doc/class.xsd">
+	<brief_description>
+		One cell's entry in a world registry: where it is and what to load for it.
+	</brief_description>
+	<description>
+		Written by the builder into a world registry resource; treat as read-only at runtime. The setters exist for the builder and for tests. Only [member level] and [member est_cost] are validated here; the builder owns the cross-field invariants (key matches partition/level/coord, [member scene_path] exists). Its contract is pinned by [code]test_project/tests/test_world_partition_cell_desc.gd[/code].
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="aabb" type="AABB" setter="set_aabb" getter="get_aabb" default="AABB(0, 0, 0, 0, 0, 0)">
+			Streaming bounds of this cell, by the partition's bounds method. The scheduler tests streaming sources against this box.
+		</member>
+		<member name="actor_guids" type="PackedStringArray" setter="set_actor_guids" getter="get_actor_guids" default="PackedStringArray()">
+			Stable GUIDs of the partitioned actors this cell was built from, so runtime deltas and incremental rebuilds can find them again.
+		</member>
+		<member name="content_hash" type="String" setter="set_content_hash" getter="get_content_hash" default="&quot;&quot;">
+			Hash of the cell's source content at build time. Incremental builds skip rewriting cells whose hash is unchanged.
+		</member>
+		<member name="coord" type="Vector3i" setter="set_coord" getter="get_coord" default="Vector3i(0, 0, 0)">
+			Integer grid coordinate of this cell (see the partition's cell_coord_for_position method).
+		</member>
+		<member name="est_cost" type="float" setter="set_est_cost" getter="get_est_cost" default="0.0">
+			Builder-estimated cost of instantiating this cell, used to order streaming work. Must be finite and at least 0.
+		</member>
+		<member name="hlod_scene_paths" type="PackedStringArray" setter="set_hlod_scene_paths" getter="get_hlod_scene_paths" default="PackedStringArray()">
+			Generated HLOD proxy scene for each of the partition's HLOD setups, in setup order; empty entries mean that setup has no proxy for this cell.
+		</member>
+		<member name="hlod_setup_index" type="int" setter="set_hlod_setup_index" getter="get_hlod_setup_index" default="0">
+			Index of the HLOD setup within the partition's hlod_setups that generated this cell (detail cells: 0, unused). Negative values are refused.
+		</member>
+		<member name="is_hlod" type="bool" setter="set_is_hlod" getter="get_is_hlod" default="false">
+			True for generated HLOD proxy cells (Phase 3), false for detail cells. HLOD cells stream under the mirror rules: warm Loaded while covered detail is ready and wanted, Activated when no covered detail is ready and a source is within loading_range. Optional field; schema_version stays 1.
+		</member>
+		<member name="key" type="StringName" setter="set_key" getter="get_key" default="&amp;&quot;&quot;">
+			Scripting form of this cell's identity, "Partition:LLevel:x,y,z" (for example "Main:L0:1,0,-1"), used in signals and logs.
+		</member>
+		<member name="layer_ids" type="PackedStringArray" setter="set_layer_ids" getter="get_layer_ids" default="PackedStringArray()">
+			IDs of the data layers this cell's content belongs to; a cell stream is capped by its layers' effective states.
+		</member>
+		<member name="level" type="int" setter="set_level" getter="get_level" default="0">
+			Grid level of this cell (0 is the partition's cell size, each level doubles it). Must be at least 0.
+		</member>
+		<member name="loading_range" type="float" setter="set_loading_range" getter="get_loading_range" default="0.0">
+			Streaming range for HLOD cells (setup loading_range at build time); 0 on detail cells means the partition's loading_range. Must be finite and &gt;= 0.
+		</member>
+		<member name="partition" type="StringName" setter="set_partition" getter="get_partition" default="&amp;&quot;&quot;">
+			Name of the runtime partition this cell belongs to.
+		</member>
+		<member name="scene_path" type="String" setter="set_scene_path" getter="get_scene_path" default="&quot;&quot;">
+			Resource path of this cell's generated PackedScene, loaded through the threaded resource loader at runtime.
+		</member>
+	</members>
+</class>

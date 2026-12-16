@@ -15,6 +15,7 @@ const RUNNER_FLAG := "--godotpp-editor-smoke"
 
 var frame := 0
 var failures: Array = []
+var _started := false
 
 
 func _process(_delta: float) -> void:
@@ -22,8 +23,13 @@ func _process(_delta: float) -> void:
 		set_process(false)
 		return
 	frame += 1
-	if frame != 30: # the editor's help system is ready by then
+	if frame != 30 or _started: # the editor's help system is ready by then
 		return
+	_started = true
+	_check_all()
+
+
+func _check_all() -> void:
 	var docs_dir := OS.get_environment("GODOTPP_DOC_CLASSES")
 	var checked := 0
 	for file in DirAccess.get_files_at(docs_dir):
@@ -33,6 +39,14 @@ func _process(_delta: float) -> void:
 		if parsed.is_empty() or String(parsed[1]).is_empty():
 			continue
 		checked += 1
+		# goto_help renders asynchronously: reading the label in the same
+		# frame returns a previous class's page (probed: Partition read the
+		# stale Marker page, Settings the stale Builder page, while each
+		# brief showed correctly when read after a frame). Wait for the
+		# new page to render before comparing.
+		EditorInterface.get_script_editor().goto_help("class_name:" + String(parsed[0]))
+		await get_tree().process_frame
+		await get_tree().process_frame
 		var shown := _help_text(parsed[0])
 		var expected: String = String(parsed[1]).substr(0, 40)
 		if not shown.contains(expected):
@@ -64,12 +78,25 @@ func _class_and_brief(path: String) -> Array:
 
 
 func _help_text(class_name_: String) -> String:
+	# The caller issued goto_help and awaited frames for the new page to
+	# render; reading whatever page is current now is the point.
 	var se := EditorInterface.get_script_editor()
-	se.goto_help("class_name:" + class_name_)
 	for rtl in se.find_children("*", "RichTextLabel", true, false):
 		var text: String = (rtl as RichTextLabel).get_parsed_text()
-		if text.contains(class_name_) and text.contains("Inherits"):
-			return text
+		# The title check rejects other classes' cached help pages, whose
+		# bodies can mention this class name in member types or links
+		# (probed: Settings matched the cached Builder page, Partition the
+		# cached Marker page). The page's own title is a standalone line
+		# holding exactly the class name, under the "Class:" header.
+		if not text.begins_with("Class:") or not text.contains("Inherits"):
+			continue
+		for line in text.split("\n"):
+			# The header line is "Class: <name>" with a non-breaking space
+			# before the name, which strip_edges() does not remove (probed
+			# in the parsed text), so compare with whitespace squashed out.
+			var squashed := line.replace(" ", "").replace("\t", "").replace("\u00a0", "")
+			if squashed == "Class:" + class_name_:
+				return text
 	return ""
 
 

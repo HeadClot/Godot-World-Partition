@@ -1,0 +1,18 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://worlds/demo3d/demo3d_main.gd" id="1_sb8ky"]
+
+[sub_resource type="WorldPartitionPartition" id="WorldPartitionPartition_ajnhp"]
+name = &"Main"
+
+[sub_resource type="WorldPartitionSettings" id="WorldPartitionSettings_6dia4"]
+unload_dwell_seconds = 0.1
+source_poll_interval = 0.05
+partitions = Array[WorldPartitionPartition]([SubResource("WorldPartitionPartition_ajnhp")])
+
+[node name="Demo3DRuntime" type="Node3D" unique_id=1531880410]
+script = ExtResource("1_sb8ky")
+
+[node name="World" type="WorldPartitionWorld" parent="." unique_id=27463597]
+settings = SubResource("WorldPartitionSettings_6dia4")
+registry_path = "res://worlds/demo3d/demo3d_authoring_registry.res"

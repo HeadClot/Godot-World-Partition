@@ -1,0 +1,11 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://worlds/demo_teleport/demo_teleport_main.gd" id="1_8vary"]
+[ext_resource type="WorldPartitionSettings" path="res://worlds/demo3d/demo3d_settings.tres" id="2_jhnu1"]
+
+[node name="DemoTeleportRuntime" type="Node3D" unique_id=416604476]
+script = ExtResource("1_8vary")
+
+[node name="World" type="WorldPartitionWorld" parent="." unique_id=885598634]
+settings = ExtResource("2_jhnu1")
+registry_path = "res://worlds/demo3d/demo3d_authoring_registry.res"

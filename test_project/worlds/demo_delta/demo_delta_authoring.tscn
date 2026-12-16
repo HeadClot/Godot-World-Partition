@@ -1,0 +1,12 @@
+[gd_scene format=3]
+
+[node name="DemoDeltaAuthoring" type="Node3D" unique_id=1259199734]
+
+[node name="Marker_Barrel" type="WorldPartitionMarker" parent="." unique_id=1557465204]
+guid = &"wp_demo_delta_barrel"
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 64, 0, 64)
+
+[node name="Content" type="Node3D" parent="Marker_Barrel" unique_id=1592879427]
+
+[node name="Barrel" type="Node3D" parent="Marker_Barrel/Content" unique_id=952709444]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 0, 10)

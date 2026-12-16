@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="WorldPartitionRegistry" inherits="Resource" api_type="extension" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/godotengine/godot/master/doc/class.xsd">
+	<brief_description>
+		The generated index of one partitioned world: bootstrap scene, cells, layer instances.
+	</brief_description>
+	<description>
+		Written by the builder and copied into the game unchanged. The runtime world loads it once, then streams the cells it lists by distance. Treat as read-only at runtime. Its contract is pinned by [code]test_project/tests/test_world_partition_registry.gd[/code].
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="get_current_schema_version" qualifiers="static">
+			<return type="int" />
+			<description>
+				Returns the registry schema version this build writes and reads. A world whose registry carries any other [member schema_version] refuses to start rather than stream garbage.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="bootstrap_scene_path" type="String" setter="set_bootstrap_scene_path" getter="get_bootstrap_scene_path" default="&quot;&quot;">
+			Resource path of the generated always-loaded bootstrap scene (lights, sky, game systems, spawns and other non-spatial content), instanced before any cell.
+		</member>
+		<member name="build_hash" type="String" setter="set_build_hash" getter="get_build_hash" default="&quot;&quot;">
+			Hash of the authoring inputs at build time. Export validation compares it to detect a stale registry that no longer matches the world scene.
+		</member>
+		<member name="cells" type="WorldPartitionCellDesc[]" setter="set_cells" getter="get_cells" default="[]">
+			Every occupied cell of every partition, in builder order. An array containing a null entry is refused as a whole and the old value kept.
+		</member>
+		<member name="layer_filters" type="Dictionary" setter="set_layer_filters" getter="get_layer_filters" default="{}">
+			Map of layer id to load filter (0 Both, 1 ClientOnly, 2 ServerOnly) written by the builder from WorldPartitionDataLayer resources. A filtered-out layer imposes no cap on the other runtime role.
+		</member>
+		<member name="layer_hierarchy" type="Dictionary" setter="set_layer_hierarchy" getter="get_layer_hierarchy" default="{}">
+			Map of layer id (StringName) to parent layer id (StringName/String) written by the builder from WorldPartitionDataLayer parents. Effective layer state is the minimum along this chain (hierarchy-min). Empty in registries written before Phase 2 behaviour was needed; schema_version stays 1 because the field is optional.
+		</member>
+		<member name="layer_instances" type="Dictionary" setter="set_layer_instances" getter="get_layer_instances" default="{}">
+			Per-world runtime data layer instance states: layer id (StringName or String) mapped to a state, 0 Unloaded, 1 Loaded or 2 Activated. A dictionary with an empty key, a non-integer value, or a state outside 0 to 2 is refused as a whole.
+		</member>
+		<member name="schema_version" type="int" setter="set_schema_version" getter="get_schema_version" default="1">
+			Schema version of this registry (see [method get_current_schema_version]). Must be at least 0; negative values are refused.
+		</member>
+		<member name="world_aabb" type="AABB" setter="set_world_aabb" getter="get_world_aabb" default="AABB(0, 0, 0, 0, 0, 0)">
+			Union of all cell bounds: the whole partitioned world extent, used by editor regions and debug draws.
+		</member>
+	</members>
+</class>

@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="WorldPartitionSource" inherits="Node3D" api_type="extension" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/godotengine/godot/master/doc/class.xsd">
+	<brief_description>
+		A 3D streaming source: a sphere or box volume cells load and activate around.
+	</brief_description>
+	<description>
+		Registers itself with the nearest ancestor world on entering the tree and unregisters on exit, so place it under the world node (or rely on the world's auto player source following a pawn outside the tree). The world samples its (possibly followed) position every poll interval.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="get_source_position">
+			<return type="Vector3" />
+			<description>
+				World position the scheduler samples: the follow node's position when [member follow_node_path] resolves to a live node (falling back to this node's own position when it does not), otherwise this node's global position. In 2D the Z component is always 0.
+			</description>
+		</method>
+		<method name="is_streaming_completed">
+			<return type="bool" />
+			<description>
+				True when every cell this source wants has reached its target state, according to its owning world. A source with no world reports true.
+			</description>
+		</method>
+		<method name="is_streaming_enabled" qualifiers="const">
+			<return type="bool" />
+			<description>
+				True while this source is enabled and wants cells streamed around it. Alias of the enabled property's state.
+			</description>
+		</method>
+		<method name="set_streaming_enabled">
+			<return type="void" />
+			<param index="0" name="enabled" type="bool" />
+			<description>
+				Enables or disables this source (the enabled property). Disabled sources want nothing; their cells deactivate and unload after the dwell.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="affected_partitions" type="PackedStringArray" setter="set_affected_partitions" getter="get_affected_partitions" default="PackedStringArray()">
+			Partition names this source streams. Empty means all partitions. Interpreted as an include list when [member include_mode] is true, otherwise as an exclude list.
+		</member>
+		<member name="block_on_slow_streaming" type="bool" setter="set_block_on_slow_streaming" getter="get_block_on_slow_streaming" default="false">
+			Phase 1 records this flag for the Phase 2 block-on-slow activation gating; streaming itself never stalls input or physics.
+		</member>
+		<member name="box_size" type="Vector3" setter="set_box_size" getter="get_box_size" default="Vector3(0, 0, 0)">
+			Box size for SHAPE_BOX sources. Components must be finite and &gt;= 0.
+		</member>
+		<member name="debug_color" type="Color" setter="set_debug_color" getter="get_debug_color" default="Color(0.25, 0.75, 1, 1)">
+			Editor/debug-draw colour of this source's volume. Gameplay ignores it.
+		</member>
+		<member name="enabled" type="bool" setter="set_enabled" getter="get_enabled" default="true">
+			Disabled sources want nothing: their cells deactivate and unload after the dwell. This is also the set_streaming_enabled() alias property.
+		</member>
+		<member name="follow_node_path" type="NodePath" setter="set_follow_node_path" getter="get_follow_node_path" default="NodePath(&quot;&quot;)">
+			Optional NodePath (relative to this source) whose node's position is sampled instead of this node's own transform, for example a pawn or camera elsewhere in the scene.
+		</member>
+		<member name="include_mode" type="bool" setter="set_include_mode" getter="get_include_mode" default="true">
+			True: affected_partitions is an include list. False: it is an exclude list.
+		</member>
+		<member name="priority" type="int" setter="set_priority" getter="get_priority" default="0">
+			Timing and order priority: higher-priority sources claim cells first and their loads queue ahead. 0 is normal.
+		</member>
+		<member name="radius" type="float" setter="set_radius" getter="get_radius" default="0.0">
+			Sphere radius in world units. 0 means the partition's loading_range. Must be finite and &gt;= 0.
+		</member>
+		<member name="shape_kind" type="int" setter="set_shape_kind" getter="get_shape_kind" default="0">
+			SHAPE_SPHERE uses [member radius]; SHAPE_BOX uses [member box_size] (radius derived from its length). Other values are refused.
+		</member>
+		<member name="target_state" type="int" setter="set_target_state" getter="get_target_state" default="2">
+			What the source wants around it: STATE_LOADED (1) loads without activating, STATE_ACTIVATED (2) fully activates. Other values are refused and the old value kept.
+		</member>
+	</members>
+	<constants>
+		<constant name="SHAPE_SPHERE" value="0" enum="SourceShape">
+			Spherical volume of [member radius] (0 falls back to the partition loading_range). The default.
+		</constant>
+		<constant name="SHAPE_BOX" value="1" enum="SourceShape">
+			Box volume of [member box_size]; the scheduler uses half its diagonal as the radius.
+		</constant>
+	</constants>
+</class>

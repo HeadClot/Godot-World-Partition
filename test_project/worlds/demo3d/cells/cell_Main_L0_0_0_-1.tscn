@@ -1,0 +1,23 @@
+[gd_scene format=3]
+
+[sub_resource type="BoxMesh" id="BoxMesh_qbi0j"]
+size = Vector3(24, 24, 24)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_7i5di"]
+size = Vector3(24, 24, 24)
+
+[node name="CellRoot" type="WorldPartitionCellRoot" unique_id=16221346]
+cell_key = &"Main:L0:0,0,-1"
+partition = &"Main"
+actor_guids = PackedStringArray("wp_demo3d_0_-1")
+
+[node name="Content" type="Node3D" parent="." unique_id=117422311]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 64, 0, -64)
+
+[node name="Box" type="MeshInstance3D" parent="Content" unique_id=1388632846]
+mesh = SubResource("BoxMesh_qbi0j")
+
+[node name="Body" type="StaticBody3D" parent="Content" unique_id=1167551497]
+
+[node name="_CollisionShape3D_16" type="CollisionShape3D" parent="Content/Body" unique_id=1870037759]
+shape = SubResource("BoxShape3D_7i5di")

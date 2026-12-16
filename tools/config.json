@@ -1,10 +1,10 @@
 {
-  "pluginName": "plugin_name",
-  "godotVersion": "4.7",
+  "pluginName": "godot_world_partition",
+  "godotVersion": "4.8",
   "godotProjectFolder": "",
   "ltoMode": "none",
   "selectedBuildProfile": "none",
-  "extensionApiPath": "godot-cpp/gdextension/extension_api-4-7.json",
+  "extensionApiPath": "godot-cpp/gdextension/extension_api-4-8.json",
   "reloadable": false,
   "editorTargetMode": "debug",
   "debugSymbols": "no",

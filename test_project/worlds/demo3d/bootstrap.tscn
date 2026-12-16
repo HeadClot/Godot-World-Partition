@@ -1,0 +1,7 @@
+[gd_scene format=3]
+
+[node name="Bootstrap" type="Node3D" unique_id=1954683940]
+
+[node name="GameSystems" type="Node" parent="." unique_id=1337962124]
+
+[node name="Sun" type="DirectionalLight3D" parent="." unique_id=1372841346]

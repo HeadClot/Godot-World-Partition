@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://worlds/demo_blocking/demo_blocking_main.gd" id="1_0t7ut"]
+[ext_resource type="WorldPartitionSettings" path="res://worlds/demo3d/demo3d_settings.tres" id="2_x8dd3"]
+
+[node name="DemoBlockingRuntime" type="Node3D" unique_id=398004800]
+script = ExtResource("1_0t7ut")
+
+[node name="LoadingLabel" type="Label3D" parent="." unique_id=718749626]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 192, 30, 64)
+text = "Loading..."
+
+[node name="World" type="WorldPartitionWorld" parent="." unique_id=1847401404]
+settings = ExtResource("2_x8dd3")
+registry_path = "res://worlds/demo3d/demo3d_authoring_registry.res"

@@ -1,0 +1,24 @@
+[gd_scene format=3]
+
+[sub_resource type="BoxMesh" id="BoxMesh_dq5ea"]
+size = Vector3(120, 30, 40)
+
+[sub_resource type="BoxMesh" id="BoxMesh_2cpws"]
+size = Vector3(120, 45, 40)
+
+[sub_resource type="BoxMesh" id="BoxMesh_f1v4e"]
+size = Vector3(120, 60, 40)
+
+[node name="FarProxy" type="Node3D" unique_id=53715565]
+
+[node name="Block_0" type="MeshInstance3D" parent="." unique_id=195179725]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -60, 15, 0)
+mesh = SubResource("BoxMesh_dq5ea")
+
+[node name="Block_1" type="MeshInstance3D" parent="." unique_id=2058476570]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 15, 0)
+mesh = SubResource("BoxMesh_2cpws")
+
+[node name="Block_2" type="MeshInstance3D" parent="." unique_id=639191105]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 60, 15, 0)
+mesh = SubResource("BoxMesh_f1v4e")

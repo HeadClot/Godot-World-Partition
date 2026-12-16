@@ -1,0 +1,241 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="WorldPartitionWorld2D" inherits="Node2D" api_type="extension" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/godotengine/godot/master/doc/class.xsd">
+	<brief_description>
+		The 2D World Partition runtime root: threaded, budgeted cell streaming.
+	</brief_description>
+	<description>
+		Owns the [WorldPartitionSettings], the generated [WorldPartitionRegistry], the scheduler, the always-loaded bootstrap content and every live cell root. In the editor, or with [member mode] set to MODE_AUTHORING, the world is inert authoring furniture. At runtime it threaded-loads cell scenes (never synchronously), instantiates and activates them on the main thread inside the settings frame budget and concurrency cap, and flips them between Loaded and Activated through their cell roots. Cell keys are StringNames of the form "Partition:Llevel:x,y,z". The contract is pinned by [code]test_project/tests/test_world_partition_streaming.gd[/code] (3D) and [code]test_project/tests/test_world_partition_streaming_2d.gd[/code] (2D).
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="apply_cell_delta">
+			<return type="bool" />
+			<param index="0" name="cell_key" type="StringName" />
+			<param index="1" name="delta" type="Dictionary" />
+			<description>
+				Stores [param delta] for [param cell_key] and, if the cell is live, applies it now (default harvest replay, then the delta_apply callable when set). Returns false with one error for an unknown cell key. Deltas for unloaded cells apply at their next instantiation, before activation.
+			</description>
+		</method>
+		<method name="capture_cell_delta">
+			<return type="Dictionary" />
+			<param index="0" name="cell_key" type="StringName" />
+			<description>
+				Captures the cell's runtime changes and stores them as its delta, returning the stored Dictionary. Uses the delta_gather callable when set (it must return a Dictionary, otherwise one error is pushed and nothing is stored); otherwise harvests spawned/destroyed descendants against the authored snapshot. Capturing also clears any unload-refusal warning hold (see FR-33).
+			</description>
+		</method>
+		<method name="force_load_cells_around">
+			<return type="void" />
+			<param index="0" name="position" type="Vector3" />
+			<param index="1" name="radius" type="float" />
+			<param index="2" name="target_state" type="int" />
+			<description>
+				Pins every cell whose bounds intersect the sphere at [param position] with [param radius] to [param target_state] ([constant STATE_LOADED] or [constant STATE_ACTIVATED]), for cinematic staging and editor region preview. Pinned cells keep that target until [method pin_cell] unpins them. A negative or non-finite radius pushes one error and does nothing.
+			</description>
+		</method>
+		<method name="get_activated_cell_keys" qualifiers="const">
+			<return type="PackedStringArray" />
+			<description>
+				The keys of all cells currently in the Activated state, in registry order.
+			</description>
+		</method>
+		<method name="get_cell_delta" qualifiers="const">
+			<return type="Variant" />
+			<param index="0" name="cell_key" type="StringName" />
+			<description>
+				The stored delta Dictionary for [param cell_key], or null (Variant NIL) when none was captured. Deltas are keyed by cell and contain only changes (removed/spawned paths by default), never whole-cell dumps.
+			</description>
+		</method>
+		<method name="get_cell_state" qualifiers="const">
+			<return type="int" />
+			<param index="0" name="cell_key" type="StringName" />
+			<description>
+				The scheduler state of [param cell_key]: one of the CELL_* constants. Unknown keys read as CELL_UNLOADED.
+			</description>
+		</method>
+		<method name="get_data_layer_effective_state" qualifiers="const">
+			<return type="int" />
+			<param index="0" name="layer_id" type="StringName" />
+			<description>
+				The effective runtime state of a data layer considering only its own runtime state in Phase 1 (hierarchy-minimum across parents arrives with the Phase 2 data-layer engine). Unknown layers read as STATE_ACTIVATED (no cap).
+			</description>
+		</method>
+		<method name="get_data_layer_runtime_state" qualifiers="const">
+			<return type="int" />
+			<param index="0" name="layer_id" type="StringName" />
+			<description>
+				The per-world runtime state of a data layer (STATE_* constant), or STATE_ACTIVATED for a layer nobody has set (the default imposes no cap).
+			</description>
+		</method>
+		<method name="get_streaming_stats" qualifiers="const">
+			<return type="Dictionary" />
+			<description>
+				A Dictionary of streaming counters: cells by state (unloaded, loading, loaded, activated, cells_total), pending_loads, partitions, active_sources, max_concurrent_loads and its watermark max_concurrent_seen, sync_cell_loads and threaded_get_violations (both always 0; cell loads are threaded), instantiate_count, total_instantiate_ms, last_frame_ms, max_frame_ms and frame_budget_ms.
+			</description>
+		</method>
+		<method name="is_cell_activated" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="cell_key" type="StringName" />
+			<description>
+				True if [param cell_key] is currently Activated.
+			</description>
+		</method>
+		<method name="is_streaming_completed">
+			<return type="bool" />
+			<param index="0" name="source" type="Variant" />
+			<description>
+				True when every cell the given source wants has reached its target state. With no argument (null) all sources must be complete. The argument must be a live streaming source (WorldPartitionSource2D) for this world; a freed or wrong-type value pushes one error and returns false. Use it to gate teleports: stage a source at the destination, wait for completion, then move the player.
+			</description>
+		</method>
+		<method name="load_deltas_from_file">
+			<return type="bool" />
+			<param index="0" name="path" type="String" />
+			<description>
+				Loads a delta Dictionary previously written by save_deltas_to_file (binary, via store_var) and replaces the in-memory delta store. Returns false with one error when the file cannot be opened or does not contain a Dictionary.
+			</description>
+		</method>
+		<method name="pin_cell">
+			<return type="void" />
+			<param index="0" name="cell_key" type="StringName" />
+			<param index="1" name="pinned" type="bool" />
+			<description>
+				Pins [param cell_key] to Activated while [param pinned] is true, regardless of source positions; unpinning lets normal hysteresis and dwell unload it again.
+			</description>
+		</method>
+		<method name="save_deltas_to_file">
+			<return type="bool" />
+			<param index="0" name="path" type="String" />
+			<description>
+				Writes all captured cell deltas to [param path] as one binary Variant (FileAccess.store_var), sized by the number of changes, not the world size. Returns false with one error when the file cannot be opened.
+			</description>
+		</method>
+		<method name="set_data_layer_runtime_state">
+			<return type="bool" />
+			<param index="0" name="layer_id" type="StringName" />
+			<param index="1" name="state" type="int" />
+			<description>
+				Sets a data layer's per-world runtime state ([constant STATE_UNLOADED], [constant STATE_LOADED] or [constant STATE_ACTIVATED]) and returns true if it changed. An out-of-range state pushes one error, keeps the old value and returns false. On change, data_layer_state_changed is emitted and cell desire is recomputed under the new cap on the next tick.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="auto_player_source" type="bool" setter="set_auto_player_source" getter="get_auto_player_source" default="true">
+			If true and [member follow_node] points at a live Node3D (Node2D in 2D), the world synthesises a streaming source at that node's position. Explicit source nodes still register normally.
+		</member>
+		<member name="delta_apply" type="Callable" setter="set_delta_apply" getter="get_delta_apply" default="Callable()">
+			Optional Callable(cell_key, delta) that owns respawning entirely: when set, the default replay applies removals only and this callable receives the full delta (including the spawned list) to reconstruct runtime content as it sees fit. When unset, spawned nodes respawn as bare class+transform instances, with one warning per scripted or non-plain node. The callable runs on the main thread during streaming ticks: it must not free the world or its cell roots synchronously (defer structural changes, as with signals).
+		</member>
+		<member name="delta_gather" type="Callable" setter="set_delta_gather" getter="get_delta_gather" default="Callable()">
+			Optional Callable(cell_key) -&gt; Dictionary replacing the default harvest when capturing. It is also called automatically at unload attempt when the cell has uncaptured changes. Must return a Dictionary. The callable runs on the main thread during streaming ticks: it must not free the world or its cell roots synchronously (defer structural changes, as with signals).
+		</member>
+		<member name="follow_node" type="NodePath" setter="set_follow_node" getter="get_follow_node" default="NodePath(&quot;&quot;)">
+			NodePath of the follower node sampled by the auto player source (pawn or camera). Empty disables the auto source.
+		</member>
+		<member name="mode" type="int" setter="set_mode" getter="get_mode" default="0">
+			MODE_AUTO follows the environment (authoring in the editor, runtime in game). MODE_AUTHORING never streams. MODE_RUNTIME always streams. Other values are refused.
+		</member>
+		<member name="registry" type="WorldPartitionRegistry" setter="set_registry" getter="get_registry">
+			The generated registry this world streams from. Assign the builder-written WorldPartitionRegistry; at runtime a schema mismatch refuses to start with one error. Prefer [member registry_path] for shipped scenes.
+		</member>
+		<member name="registry_path" type="String" setter="set_registry_path" getter="get_registry_path" default="&quot;&quot;">
+			Path of the registry resource (for example res://worlds/my_world/my_world_registry.res), loaded synchronously once at startup when [member registry] is null. Cell scenes themselves are always threaded.
+		</member>
+		<member name="runtime_role" type="int" setter="set_runtime_role" getter="get_runtime_role" default="0">
+			Runtime role for the FR-21 hooks: 0 Client (single-player default) or 1 Server. Client-only partitions are absent on server worlds; per-layer load filters apply only on their matching role. Other values are refused. Replication itself remains the game's job.
+		</member>
+		<member name="settings" type="WorldPartitionSettings" setter="set_settings" getter="get_settings">
+			Streaming budgets and partitions for this world. When null, built-in defaults apply (4 concurrent loads, 4 ms frame budget, 2 s unload dwell, one fallback partition derived from the registry).
+		</member>
+	</members>
+	<signals>
+		<signal name="all_sources_completed">
+			<param index="0" name="partition" type="StringName" />
+			<description>
+				Emitted once when streaming transitions from incomplete to complete (every desired cell at its target), once per partition present in the registry.
+			</description>
+		</signal>
+		<signal name="cell_activated">
+			<param index="0" name="cell_key" type="StringName" />
+			<description>
+				Emitted when a cell finishes applying its authored Activated state.
+			</description>
+		</signal>
+		<signal name="cell_deactivated">
+			<param index="0" name="cell_key" type="StringName" />
+			<description>
+				Emitted when a cell leaves Activated for Loaded (invisible, not processing, not colliding).
+			</description>
+		</signal>
+		<signal name="cell_loaded">
+			<param index="0" name="cell_key" type="StringName" />
+			<description>
+				Emitted when a cell scene has been instantiated and is in the tree (Loaded, before any activation).
+			</description>
+		</signal>
+		<signal name="cell_loading_started">
+			<param index="0" name="cell_key" type="StringName" />
+			<description>
+				Emitted when a threaded load request for the cell starts.
+			</description>
+		</signal>
+		<signal name="cell_unloaded">
+			<param index="0" name="cell_key" type="StringName" />
+			<description>
+				Emitted when a cell root has been freed after leaving the neighbourhood and the unload dwell expired.
+			</description>
+		</signal>
+		<signal name="data_layer_state_changed">
+			<param index="0" name="layer_id" type="StringName" />
+			<param index="1" name="old_state" type="int" />
+			<param index="2" name="new_state" type="int" />
+			<description>
+				Emitted when a data layer's runtime state actually changes, with the old and new STATE_* values.
+			</description>
+		</signal>
+		<signal name="streaming_blocked">
+			<param index="0" name="partition" type="StringName" />
+			<description>
+				Emitted when block-on-slow activation holding engages for a partition (desired cells still loading). Loading screens should show on this signal and hide on all_sources_completed.
+			</description>
+		</signal>
+		<signal name="streaming_error">
+			<param index="0" name="cell_key" type="StringName" />
+			<param index="1" name="error" type="String" />
+			<description>
+				Emitted when a cell cannot be loaded or instantiated (for example its scene file is missing). The cell is skipped and retried only on a later desire cycle; other cells are unaffected.
+			</description>
+		</signal>
+	</signals>
+	<constants>
+		<constant name="MODE_AUTO" value="0" enum="Mode">
+			Authoring in the editor, runtime in game builds. The default.
+		</constant>
+		<constant name="MODE_AUTHORING" value="1" enum="Mode">
+			Never streams; the world is authoring furniture only.
+		</constant>
+		<constant name="MODE_RUNTIME" value="2" enum="Mode">
+			Always streams, even in the editor.
+		</constant>
+		<constant name="CELL_UNLOADED" value="0" enum="CellState">
+			The cell is not in the tree.
+		</constant>
+		<constant name="CELL_LOADING" value="1" enum="CellState">
+			A threaded load is in flight (or its scene waits for frame budget to instantiate).
+		</constant>
+		<constant name="CELL_LOADED" value="2" enum="CellState">
+			Instantiated and in the tree, but invisible, not processing, not colliding and not navigable.
+		</constant>
+		<constant name="CELL_ACTIVATED" value="3" enum="CellState">
+			Authored behaviour restored: visible, processing, colliding, navigable.
+		</constant>
+		<constant name="STATE_UNLOADED" value="0" enum="State">
+			Data-layer/source state: content must not be loaded.
+		</constant>
+		<constant name="STATE_LOADED" value="1" enum="State">
+			Data-layer/source state: content must be loaded but not activated.
+		</constant>
+		<constant name="STATE_ACTIVATED" value="2" enum="State">
+			Data-layer/source state: content must be fully activated. The default for unset layers.
+		</constant>
+	</constants>
+</class>

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="WorldPartitionHLODSetup" inherits="Resource" api_type="extension" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/godotengine/godot/master/doc/class.xsd">
+	<brief_description>
+		One ordered HLOD level of a partition, with its own streaming grid.
+	</brief_description>
+	<description>
+		A partition's HLOD setups stream proxies at increasing distances: the first setup replaces the nearest unloaded cells, later setups replace larger regions with coarser proxies. Each setup carries the [WorldPartitionHLODLayer]s whose proxies it generates, optional grid overrides (0 derives cell size and loading range by doubling the level below, Unreal HashSet style), and whether its proxies are spatially loaded at all. A non-spatially-loaded setup may sit last and stays always loaded. Its contract is pinned by [code]test_project/tests/test_world_partition_hlod_setup.gd[/code].
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="cell_size_override" type="float" setter="set_cell_size_override" getter="get_cell_size_override" default="0.0">
+			Cell size of this setup's HLOD grid in world units (metres in 3D, pixels in 2D). 0 derives it by doubling the level below (or the partition cell size for the first setup). Negative or non-finite values are refused.
+		</member>
+		<member name="layers" type="WorldPartitionHLODLayer[]" setter="set_layers" getter="get_layers" default="[]">
+			The HLOD layers whose proxies this setup generates, in order. An array containing a null entry is refused as a whole and the old value kept; assign an empty array to clear.
+		</member>
+		<member name="loading_range_override" type="float" setter="set_loading_range_override" getter="get_loading_range_override" default="0.0">
+			Distance from a streaming source at which this setup's HLOD cells load, in world units. 0 derives it by doubling the level below. Negative or non-finite values are refused.
+		</member>
+		<member name="name" type="StringName" setter="set_setup_name" getter="get_setup_name" default="&amp;&quot;&quot;">
+			Setup identifier within its partition (for example "HLOD0"). Must not be empty; an empty assignment is refused and the old value kept. Accessors are named set_setup_name/get_setup_name because Resource already binds set_name/get_name for resource_name.
+		</member>
+		<member name="spatially_loaded" type="bool" setter="set_spatially_loaded" getter="get_spatially_loaded" default="true">
+			If true, this setup's proxies stream by distance like cells; if false, they stay loaded whenever the world is. A non-spatial setup belongs last in the partition's list.
+		</member>
+	</members>
+</class>

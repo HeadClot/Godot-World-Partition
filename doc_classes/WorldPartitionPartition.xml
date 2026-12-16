@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="WorldPartitionPartition" inherits="Resource" api_type="extension" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/godotengine/godot/master/doc/class.xsd">
+	<brief_description>
+		One runtime partition: a loose hierarchical grid over the world.
+	</brief_description>
+	<description>
+		A runtime partition divides the world into streaming cells on a loose hierarchical grid: level 0 cells are [member cell_size] across, and each level above doubles the size. Actors are placed on the lowest level whose cell fits their bounds, in the cell containing their bounds centre. Prefer a single partition per world; more than one can hurt streaming performance. Its contract is pinned by [code]test_project/tests/test_world_partition_partition.gd[/code].
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="cell_bounds" qualifiers="const">
+			<return type="AABB" />
+			<param index="0" name="coord" type="Vector3i" />
+			<param index="1" name="level" type="int" />
+			<description>
+				Returns the world-space bounds of cell [param coord] at grid [param level] (0 is [member cell_size], each level doubles). In 3D with [member is_2d] the cell spans the full world height at its XZ column; in 2D the returned AABB lies in the XY plane with zero depth. An out-of-range level (not 0 to 30) pushes one error and returns an empty AABB.
+			</description>
+		</method>
+		<method name="cell_coord_for_position" qualifiers="const">
+			<return type="Vector3i" />
+			<param index="0" name="position" type="Vector3" />
+			<param index="1" name="level" type="int" />
+			<description>
+				Returns the coordinate of the cell containing [param position] at grid [param level], measured from [member origin]. In 3D with [member is_2d] only X and Z are used (Y is always 0); in 2D only X and Y are used (Z is always 0). An out-of-range level (not 0 to 30) pushes one error and returns (0, 0, 0).
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="block_on_slow_streaming" type="bool" setter="set_block_on_slow_streaming" getter="get_block_on_slow_streaming" default="false">
+			If true, activation of this partition's cells waits until loading finishes instead of showing holes, which stalls the game thread on slow loads. Off by default.
+		</member>
+		<member name="bounds_method" type="int" setter="set_bounds_method" getter="get_bounds_method" default="0">
+			How a cell's streaming bounds are calculated: [constant USE_CONTENT] from its actors' bounds, [constant USE_CELL] from the nominal cell rectangle, or [constant USE_INTERSECTION] of the two. Other values are refused.
+		</member>
+		<member name="cell_size" type="float" setter="set_cell_size" getter="get_cell_size" default="128.0">
+			Size of the smallest (level 0) grid cells, in world units (metres in 3D, pixels in 2D; 2D worlds typically use 1024). Must be a finite number greater than 0.
+		</member>
+		<member name="client_only_visible" type="bool" setter="set_client_only_visible" getter="get_client_only_visible" default="false">
+			If true, this partition's cells stream only on clients, not on a dedicated server.
+		</member>
+		<member name="debug_color" type="Color" setter="set_debug_color" getter="get_debug_color" default="Color(1, 1, 1, 1)">
+			Colour of this partition's grid lines in debug and editor displays.
+		</member>
+		<member name="dimension" type="int" setter="set_dimension" getter="get_dimension" default="0">
+			Whether this partition grids a 3D world ([constant DIM_3D]) or a 2D world ([constant DIM_2D], grid in XY, distances in pixels). Other values are refused.
+		</member>
+		<member name="hlod_setups" type="WorldPartitionHLODSetup[]" setter="set_hlod_setups" getter="get_hlod_setups" default="[]">
+			Ordered HLOD setups for this partition, nearest first. An array containing a null entry is refused as a whole and the old value kept.
+		</member>
+		<member name="is_2d" type="bool" setter="set_is_2d" getter="get_is_2d" default="true">
+			3D only: if true, cells are placed in XZ and extend over the full world height; if false, cells are placed in 3D. Ignored for [constant DIM_2D] partitions, whose grid is always XY.
+		</member>
+		<member name="loading_range" type="float" setter="set_loading_range" getter="get_loading_range" default="256.0">
+			Distance from a streaming source within which cells load, in world units. Must be a finite number greater than 0.
+		</member>
+		<member name="name" type="StringName" setter="set_partition_name" getter="get_partition_name" default="&amp;&quot;&quot;">
+			Partition identifier; actors target a partition by this name. Must not be empty; an empty assignment is refused and the old value kept. Accessors are named set_partition_name/get_partition_name because Resource already binds set_name/get_name for resource_name, which is a separate display string.
+		</member>
+		<member name="origin" type="Vector3" setter="set_origin" getter="get_origin" default="Vector3(0, 0, 0)">
+			World position of the grid origin: cell coordinates are measured from here.
+		</member>
+		<member name="priority" type="int" setter="set_priority" getter="get_priority" default="0">
+			Streaming priority of this partition's cells relative to other partitions: higher loads first. Separate from streaming-source priority.
+		</member>
+	</members>
+	<constants>
+		<constant name="DIM_3D" value="0" enum="DimensionKind">
+			The partition grids a 3D world. This is the default.
+		</constant>
+		<constant name="DIM_2D" value="1" enum="DimensionKind">
+			The partition grids a 2D world in XY; cell_size and loading_range are in pixels.
+		</constant>
+		<constant name="USE_CONTENT" value="0" enum="BoundsMethod">
+			Cell bounds come from the bounds of the content the cell holds. This is the default.
+		</constant>
+		<constant name="USE_CELL" value="1" enum="BoundsMethod">
+			Cell bounds are the nominal grid rectangle of the cell.
+		</constant>
+		<constant name="USE_INTERSECTION" value="2" enum="BoundsMethod">
+			Cell bounds are the intersection of the content bounds and the nominal cell rectangle.
+		</constant>
+	</constants>
+</class>

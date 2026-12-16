@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="WorldPartitionCellRoot2D" inherits="Node2D" api_type="extension" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/godotengine/godot/master/doc/class.xsd">
+	<brief_description>
+		Root of one streamed 2D cell: applies Loaded/Activated by capture and restore.
+	</brief_description>
+	<description>
+		Generated cell scenes have this node as root. The scheduler captures authored state once at instantiation (collision shapes, areas, navigation regions, TileMapLayer enabled flags, CollisionShape2D disabled flags and NavigationRegion2D enabled flags), then flips the whole subtree between Loaded (root invisible and PROCESS_MODE_DISABLED, shapes/areas/nav off) and Activated (captured authored values restored exactly, including authored-off content staying off). Runtime-spawned children added after capture keep their own authored values.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="apply_activated_state">
+			<return type="void" />
+			<description>
+				Applies Activated: restores every captured authored value (shape/area toggles are deferred to the next physics frame) and the root's authored visibility and process mode.
+			</description>
+		</method>
+		<method name="apply_harvest_delta">
+			<return type="void" />
+			<param index="0" name="delta" type="Dictionary" />
+			<description>
+				Replays a harvest_delta() result: frees descendants at the recorded relative paths (queue_free) and respawns recorded spawned nodes under their recorded parents with their recorded class and local transform. A spawned node that carried a script, or whose class is not a plain Node/Node2D/Node3D/CanvasItem, respawns bare and pushes one warning per node; set the world's delta_apply callable for full-fidelity reconstruction. The applied state becomes the new authored baseline.
+			</description>
+		</method>
+		<method name="apply_harvest_removals">
+			<return type="void" />
+			<param index="0" name="delta" type="Dictionary" />
+			<description>
+				Replays only the removals of a harvest_delta() result (frees descendants at the recorded relative paths), leaving respawning to the caller. The world uses this when a delta_apply callable is set: the callable owns respawning entirely. The applied removals become the new authored baseline.
+			</description>
+		</method>
+		<method name="apply_loaded_state">
+			<return type="void" />
+			<description>
+				Applies Loaded: root hidden and process-disabled, descendant collision shapes and areas deferred off, navigation regions disabled and every TileMapLayer disabled (which also stops its collision, navigation and rendering).
+			</description>
+		</method>
+		<method name="capture_authored_state">
+			<return type="void" />
+			<description>
+				Records the authored flags of every relevant descendant (and of this root) for later restore. Called by the scheduler right after instantiation; safe to call again only before any apply.
+			</description>
+		</method>
+		<method name="harvest_delta">
+			<return type="Dictionary" />
+			<description>
+				Returns {captured: true, removed: PackedStringArray of relative paths, spawned: Array of {path, class, pos, rot, scale}} comparing the live subtree with the authored snapshot from capture_authored_state().
+			</description>
+		</method>
+		<method name="has_content_changes">
+			<return type="bool" />
+			<description>
+				True when runtime code spawned or destroyed/reparented descendants since capture_authored_state(). The scheduler uses this to refuse uncaptured unloads (FR-33).
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="actor_guids" type="PackedStringArray" setter="set_actor_guids" getter="get_actor_guids" default="PackedStringArray()">
+			Stable GUIDs of the markers whose content lives in this cell, written by the builder; hand-authored override scenes must carry the same set or the build fails.
+		</member>
+		<member name="cell_key" type="StringName" setter="set_cell_key" getter="get_cell_key" default="&amp;&quot;&quot;">
+			Scheduler key of this cell ("Partition:Llevel:x,y,z"), written by the builder into generated scenes.
+		</member>
+		<member name="level" type="int" setter="set_level" getter="get_level" default="0">
+			Loose-grid level of this cell (0 is the base cell size, each level doubles). Negative values are refused.
+		</member>
+		<member name="partition" type="StringName" setter="set_partition" getter="get_partition" default="&amp;&quot;&quot;">
+			Name of the partition this cell belongs to.
+		</member>
+	</members>
+</class>
