@@ -507,6 +507,35 @@ jobs:
             fi
           done
 
+      # The matrix may exclude legs (currently macos + ios: no runners);
+      # drop [libraries] entries whose binaries are not in this package,
+      # or the check below (rightly) refuses a manifest naming files that
+      # are not shipped. Staging copy only — the source manifest is
+      # untouched, and re-enabling a leg makes its entries return.
+      - name: Drop libraries not built by this matrix
+        env:
+          PLUGIN_NAME: ${{ env.PLUGIN_NAME }}
+        run: |
+          python3 - <<'PY'
+          import os, re
+          staging = os.path.join("addons", os.environ["PLUGIN_NAME"])
+          manifest = os.path.join(staging, os.environ["PLUGIN_NAME"] + ".gdextension")
+          kept, dropped = [], []
+          for line in open(manifest, encoding="utf-8").read().splitlines():
+              m = re.match(r'\s*[\w.]+\s*=\s*"(?P<path>[^"]+)"', line)
+              if m and m.group("path").startswith("./bin/"):
+                  target = os.path.normpath(os.path.join(staging, m.group("path")))
+                  if not os.path.exists(target):
+                      dropped.append(line.strip())
+                      continue
+              kept.append(line)
+          if dropped:
+              print("Dropping manifest libraries not in this package:")
+              for line in dropped:
+                  print("  " + line)
+              open(manifest, "w", encoding="utf-8").write("\n".join(kept) + "\n")
+          PY
+
       - name: Check release package
         run: |
           find addons -print | sort
