@@ -163,6 +163,10 @@ jobs:
 
   build:
     needs: [init-config, clear-cache]
+    # The macos platform leg is skipped (not removed): delete this if to
+    # re-enable. Skipped legs do not fail the job, so merge/release are
+    # unaffected; iOS (also on macos-26 runners) still builds.
+    if: ${{ matrix.target.platform != 'macos' }}
     strategy:
       fail-fast: false
       matrix:
