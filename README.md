@@ -132,6 +132,20 @@ Enable the `World Partition` plugin, then in the right dock:
   (marks the scene unsaved; it never silently saves), drop stale cell
   overrides that no longer exist in the registry.
 
+## Documentation
+
+- [`docs/architecture.md`](docs/architecture.md) — system design: scheduler
+  tick order, HLOD mirror + per-detail groups, builder pipeline, registry
+  format, delta model, editor preview/bookmarks, threading contract.
+- [`docs/authoring-guide.md`](docs/authoring-guide.md) — end-to-end workflow:
+  markers, bounds, data layers, pinning, deltas, HLOD authoring, overrides,
+  export validation, PCK patches, troubleshooting.
+- [`docs/building-and-testing.md`](docs/building-and-testing.md) — repo layout,
+  commands, the leak-checked GUT harness contract, AC coverage map, CI and
+  the release procedure.
+- In-editor class reference (Help → Search) — every bound class, property,
+  method and signal, generated from `doc_classes/`.
+
 ## Building this repository
 
 ```sh

@@ -427,6 +427,10 @@ bool WorldPartitionWorld::is_source_completed_id(uint64_t p_id) {
 	return desired_satisfied_for(info);
 }
 
+// Tick order is load-bearing (see docs/architecture.md): poll-desired,
+// abandon undesired loads, start loads, compute block-on-slow holds,
+// poll/instantiate, activate (incl. already-Loaded), deactivate/unload
+// (rechecks HLOD coverage live), sync HLOD cover groups, completion.
 void WorldPartitionWorld::tick(double p_delta) {
 	const uint64_t frame_start_us = Time::get_singleton()->get_ticks_usec();
 	scheduler_time += p_delta;
