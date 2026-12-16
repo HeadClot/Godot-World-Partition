@@ -1,11 +1,11 @@
-#include "world_partition_world2d.hpp"
+#include "world_partition/2d/world_partition_world2d.hpp"
 
 #include "live_object.hpp"
-#include "world_partition_cell_root2d.hpp"
-#include "world_partition_partition.hpp"
-#include "world_partition_registry.hpp"
-#include "world_partition_settings.hpp"
-#include "world_partition_source2d.hpp"
+#include "world_partition/2d/world_partition_cell_root2d.hpp"
+#include "world_partition/2d/world_partition_source2d.hpp"
+#include "world_partition/core/world_partition_partition.hpp"
+#include "world_partition/core/world_partition_registry.hpp"
+#include "world_partition/core/world_partition_settings.hpp"
 
 #include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/file_access.hpp>

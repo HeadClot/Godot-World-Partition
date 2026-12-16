@@ -1,4 +1,4 @@
-#include "world_partition_registry.hpp"
+#include "world_partition/core/world_partition_registry.hpp"
 
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>

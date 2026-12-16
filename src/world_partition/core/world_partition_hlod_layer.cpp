@@ -1,4 +1,4 @@
-#include "world_partition_hlod_layer.hpp"
+#include "world_partition/core/world_partition_hlod_layer.hpp"
 
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/core/math.hpp>

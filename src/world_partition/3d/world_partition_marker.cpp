@@ -1,4 +1,4 @@
-#include "world_partition_marker.hpp"
+#include "world_partition/3d/world_partition_marker.hpp"
 
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>

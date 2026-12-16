@@ -1,6 +1,6 @@
-#include "world_partition_source.hpp"
+#include "world_partition/3d/world_partition_source.hpp"
 
-#include "world_partition_world.hpp"
+#include "world_partition/3d/world_partition_world.hpp"
 
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/core/math.hpp>

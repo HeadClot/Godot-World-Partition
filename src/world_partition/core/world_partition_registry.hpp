@@ -5,7 +5,7 @@
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/typed_array.hpp>
 
-#include "world_partition_cell_desc.hpp"
+#include "world_partition/core/world_partition_cell_desc.hpp"
 
 using namespace godot;
 

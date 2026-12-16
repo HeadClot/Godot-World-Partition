@@ -8,9 +8,15 @@ by Help → Search). For the original design rationale see the spec package
 
 ## Shape
 
+Source layout: `src/world_partition/core/` holds the shared scheduler,
+resources and builder; `src/world_partition/3d/` and
+`src/world_partition/2d/` hold the dimension shells (world, source, cell
+root, marker, region volume). `src/register_types.cpp` registers everything;
+`src/live_object.hpp` is the shared safe-object helper.
+
 C++ core owns scheduling, registry and state; `PackedScene` cells are the
 payload; GDScript-friendly Resources/nodes are the surface. One
-dimension-agnostic scheduler core (`src/wp_streamer_core.{hpp,cpp}`) serves
+dimension-agnostic scheduler core (`src/world_partition/core/wp_streamer_core.{hpp,cpp}`) serves
 both shells — `WorldPartitionWorld` (3D) and `WorldPartitionWorld2D` (2D) —
 parameterised by partition info (dimension, cell size, loading range, origin,
 priority, client-only flag, block-on-slow flag). 2D reuses the same grid math

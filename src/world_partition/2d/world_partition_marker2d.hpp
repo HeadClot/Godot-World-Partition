@@ -5,8 +5,8 @@
 #include <godot_cpp/variant/string_name.hpp>
 #include <godot_cpp/variant/typed_array.hpp>
 
-#include "world_partition_data_layer.hpp"
-#include "world_partition_hlod_layer.hpp"
+#include "world_partition/core/world_partition_data_layer.hpp"
+#include "world_partition/core/world_partition_hlod_layer.hpp"
 
 using namespace godot;
 

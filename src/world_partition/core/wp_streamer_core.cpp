@@ -1,4 +1,4 @@
-#include "wp_streamer_core.hpp"
+#include "world_partition/core/wp_streamer_core.hpp"
 
 #include <algorithm>
 #include <cmath>

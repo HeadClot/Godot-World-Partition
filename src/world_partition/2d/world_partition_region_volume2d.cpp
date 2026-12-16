@@ -1,4 +1,4 @@
-#include "world_partition_region_volume2d.hpp"
+#include "world_partition/2d/world_partition_region_volume2d.hpp"
 
 #include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/core/class_db.hpp>

@@ -10,7 +10,7 @@
 #include <godot_cpp/variant/string_name.hpp>
 #include <godot_cpp/variant/vector3.hpp>
 
-#include "wp_streamer_core.hpp"
+#include "world_partition/core/wp_streamer_core.hpp"
 
 #include <map>
 #include <set>
