@@ -164,3 +164,10 @@ including the grill decision records in `decisions/`.
 ## License
 
 MIT — see `LICENSE`.
+
+## Credits
+
+Built on the [Godot++ template](https://github.com/nikoladevelops/godot-plus-plus)
+by [nikoladevelops](https://github.com/nikoladevelops) — the build tooling,
+headless leak-checked test harness, and release pipeline this plugin ships
+with. Thank you!
