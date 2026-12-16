@@ -8,7 +8,7 @@ name: Tests
 # stable, the newest beta / rc), each with the GUT release that runs on it
 # (tools/gut_versions.py). Linux also runs the portability check, the GNU
 # unique-symbol check, the editor smoke run and the suites on the release
-# (LTO) library. Android (arm64/x86_64) builds the debug library and runs an
+# (LTO) library. Android (arm64/x86_64) builds the release library and runs an
 # emulator smoke check.
 # Weekly (or on demand): the suites under AddressSanitizer and UBSan.
 
@@ -215,7 +215,7 @@ jobs:
           if-no-files-found: ignore
 
   android:
-    # Per-push Android coverage: build the debug library, then export and
+    # Per-push Android coverage: build the release library, then export and
     # run it in an emulator (the check_build runtime check, as in
     # build-plugin.yml). The full GUT suites stay on the desktop runners;
     # this catches Android compile/link/load breakage on every push.
@@ -247,8 +247,11 @@ jobs:
         with:
           ndk-version: ${{ fromJson(steps.versions.outputs.json).android_ndk_release }}
           link-to-sdk: true
-      - name: Build debug library (Android ${{ matrix.arch }})
-        run: python tools/ci_build.py build --platform=android --arch=${{ matrix.arch }} --target=template_debug --lto=none --ndk=${{ fromJson(steps.versions.outputs.json).android_ndk }} --log=build-android.log
+      # Release target: the runtime check exports a release preset, which
+      # needs the template_release library (a debug build fails its export
+      # with "No arm64 library found", as build-plugin.yml does).
+      - name: Build library (Android ${{ matrix.arch }})
+        run: python tools/ci_build.py build --platform=android --arch=${{ matrix.arch }} --target=template_release --lto=none --ndk=${{ fromJson(steps.versions.outputs.json).android_ndk }} --log=build-android.log
       - name: Upload the build log
         if: ${{ failure() }}
         uses: actions/upload-artifact@v7
