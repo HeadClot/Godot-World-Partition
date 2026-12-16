@@ -12,6 +12,10 @@ addons/
 !test_project/addons/
 test_project/addons/*
 !test_project/addons/gut/
+# ...and this plugin's own GDScript editor addon (dock plugin, CLI,
+# export validator): source files the suites and editor smokes load.
+!test_project/addons/world_partition/
+!test_project/addons/world_partition/**
 
 # Ignore the top-level bin folder
 /bin/
@@ -130,6 +134,8 @@ cmake-build-*/
 *.pch
 *.pdb
 *.res
+# ...except the demo worlds' generated registries (committed artifacts)
+!test_project/worlds/**/*.res
 *.exp
 *.dll
 *.lib
