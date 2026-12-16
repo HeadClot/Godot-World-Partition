@@ -208,6 +208,12 @@ func test_ac14_all_signals_typed_payloads() -> void:
 	assert_true(await _wait_for(world, &"Main:L0:0,0,0", WorldPartitionWorld.CELL_ACTIVATED))
 	for key in ["loading", "loaded", "activated"]:
 		assert_eq(seen[key], &"Main:L0:0,0,0", "signal %s payload" % key)
+	# Completion also waits for the missing cell's load to fail out of
+	# LOADING, which lags activation on loaded runners (wall clock, like
+	# _wait_for); the assert itself is unchanged.
+	var completed_deadline := Time.get_ticks_msec() + 30000
+	while not completed.has(&"Main") and Time.get_ticks_msec() < completed_deadline:
+		await idle(1)
 	assert_true(completed.has(&"Main"), "all_sources_completed(partition) fired: %s" % str(completed))
 	source.global_position = Vector3(-900, 0, 64)
 	assert_true(await _wait_for(world, &"Main:L0:0,0,0", WorldPartitionWorld.CELL_UNLOADED))
@@ -215,9 +221,8 @@ func test_ac14_all_signals_typed_payloads() -> void:
 	assert_eq(seen["unloaded"], &"Main:L0:0,0,0")
 	# Missing cell scene surfaces as streaming_error, not a sync crash.
 	world.pin_cell(&"Main:L0:5,0,0", true)
-	for i in 60:
-		if not errors_seen.is_empty():
-			break
+	var error_deadline := Time.get_ticks_msec() + 30000
+	while errors_seen.is_empty() and Time.get_ticks_msec() < error_deadline:
 		await idle(1)
 	assert_eq(errors_seen.size(), 1, "one streaming_error for the missing cell: %s" % str(errors_seen))
 	assert_eq(errors_seen[0][0], &"Main:L0:5,0,0")
