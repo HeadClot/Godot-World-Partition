@@ -11,6 +11,7 @@ func test_defaults() -> void:
 	assert_eq(WorldPartitionHLODLayer.TYPE_NONE, 0)
 	assert_eq(WorldPartitionHLODLayer.TYPE_INSTANCING, 1)
 	assert_eq(WorldPartitionHLODLayer.TYPE_CUSTOM, 2)
+	assert_eq(WorldPartitionHLODLayer.TYPE_MERGED, 3)
 	assert_true(it.proxy_scene == null)
 	assert_true(it.hlod_material_override == null)
 	assert_eq(it.min_extent_filter, 0.0)
@@ -48,11 +49,11 @@ func test_type_out_of_range_is_refused_and_keeps_the_old_value() -> void:
 	var it: WorldPartitionHLODLayer = WorldPartitionHLODLayer.new()
 	it.type = WorldPartitionHLODLayer.TYPE_INSTANCING
 	it.type = 99
-	expect_error_sequence(["WorldPartitionHLODLayer: type must be 0 (None), 1 (Instancing) or 2 (Custom), keeping the old value."])
+	expect_error_sequence(["WorldPartitionHLODLayer: type must be 0 (None), 1 (Instancing), 2 (Custom) or 3 (Merged), keeping the old value."])
 	assert_eq(it.type, WorldPartitionHLODLayer.TYPE_INSTANCING, "old value kept")
 	it.type = 3
-	expect_error_sequence(["WorldPartitionHLODLayer: type must be 0 (None), 1 (Instancing) or 2 (Custom), keeping the old value."])
-	assert_eq(it.type, WorldPartitionHLODLayer.TYPE_INSTANCING, "old value kept")
+	expect_no_errors()
+	assert_eq(it.type, 3, "merged type accepted")
 
 
 func test_resource_references_round_trip() -> void:

@@ -161,7 +161,12 @@ detail cell (script/collision subtrees excluded) into spatially-partitioned
 `MultiMeshInstance3D` groups — in 2D, eligible sprites into
 `MultiMeshInstance2D` groups by texture, with the same exclusions and
 `min_extent_filter`; custom layers instance the proxy scene at each covered
-actor's anchor. HLOD cells never collide in v1.
+actor's anchor. Merged layers (3D only) instead merge each covered
+actor's eligible meshes per detail cell and material into one simplified
+static mesh (meshoptimizer, fixed build-time ratio), honoring
+`hlod_material_override` when set; builds with merged layers write
+`hlod_stats.csv` beside the registry and name it in the report as
+`hlod_stats_path`. HLOD cells never collide in v1.
 
 The scheduler mirror keeps HLOD cells warm (Loaded) while covered detail is
 ready, activates them when no covered detail is ready and a source is in

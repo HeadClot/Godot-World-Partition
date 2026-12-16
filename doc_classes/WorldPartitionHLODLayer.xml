@@ -4,7 +4,7 @@
 		How one HLOD layer's distant proxies are generated.
 	</brief_description>
 	<description>
-		One HLOD layer: how the proxies that stand in for distant, unloaded cells are produced. [constant TYPE_INSTANCING] replaces source meshes with per-HLOD-cell instanced meshes; [constant TYPE_CUSTOM] places a hand-authored [member proxy_scene] instead; [constant TYPE_NONE] generates nothing. Merged and simplified mesh generation is a post-v1 stretch goal, so those values are refused here. The builder validates combinations (for example, a Custom layer without a proxy scene); the setters refuse only malformed values. Its contract is pinned by [code]test_project/tests/test_world_partition_hlod_layer.gd[/code].
+		One HLOD layer: how the proxies that stand in for distant, unloaded cells are produced. [constant TYPE_INSTANCING] replaces source meshes with per-HLOD-cell instanced meshes; [constant TYPE_CUSTOM] places a hand-authored [member proxy_scene] instead; [constant TYPE_NONE] generates nothing. [constant TYPE_MERGED] merges source meshes per HLOD cell and material and simplifies them (meshoptimizer), keeping per-surface source materials (or [member hlod_material_override] when set); the builder writes before/after triangle counts to [code]hlod_stats.csv[/code] in the output directory. The builder validates combinations (for example, a Custom layer without a proxy scene); the setters refuse only malformed values. Its contract is pinned by [code]test_project/tests/test_world_partition_hlod_layer.gd[/code].
 	</description>
 	<tutorials>
 	</tutorials>
@@ -25,7 +25,7 @@
 			Hand-authored proxy scene placed by the builder for [constant TYPE_CUSTOM] layers, instanced at the source actor's anchor. Unused by other types; the builder validates that a Custom layer has one.
 		</member>
 		<member name="type" type="int" setter="set_type" getter="get_type" default="0">
-			Proxy generation type: [constant TYPE_NONE], [constant TYPE_INSTANCING], or [constant TYPE_CUSTOM]. Other values are refused.
+			Proxy generation type: [constant TYPE_NONE], [constant TYPE_INSTANCING], [constant TYPE_CUSTOM], or [constant TYPE_MERGED]. Other values are refused.
 		</member>
 	</members>
 	<constants>
@@ -37,6 +37,9 @@
 		</constant>
 		<constant name="TYPE_CUSTOM" value="2" enum="HLODType">
 			Hand-authored proxy scenes ([member proxy_scene]) stand in for the source actors.
+		</constant>
+		<constant name="TYPE_MERGED" value="3" enum="HLODType">
+			Source meshes are merged per HLOD cell and material, then simplified (meshoptimizer, fixed build-time ratio), producing one static proxy mesh per detail cell under the usual Cover groups. 3D only; the builder writes triangle counts to hlod_stats.csv. The single baked atlas material is a later slice.
 		</constant>
 		<constant name="EDITOR_DEFAULT" value="0" enum="EditorLoadingBehavior">
 			Instancing layers are not loaded in the editor unless non-spatially loaded; other layer types are loaded. This is the default.

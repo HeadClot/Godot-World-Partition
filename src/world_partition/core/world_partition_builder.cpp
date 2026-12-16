@@ -1,6 +1,7 @@
 #include "world_partition/core/world_partition_builder.hpp"
 
 #include "live_object.hpp"
+#include "third_party/meshoptimizer/meshoptimizer.h"
 #include "world_partition/2d/world_partition_cell_root2d.hpp"
 #include "world_partition/2d/world_partition_marker2d.hpp"
 #include "world_partition/2d/world_partition_region_volume2d.hpp"
@@ -14,6 +15,7 @@
 #include "world_partition/core/world_partition_registry.hpp"
 #include "world_partition/core/world_partition_settings.hpp"
 
+#include <godot_cpp/classes/array_mesh.hpp>
 #include <godot_cpp/classes/base_material3d.hpp>
 #include <godot_cpp/classes/box_shape3d.hpp>
 #include <godot_cpp/classes/canvas_item.hpp>
@@ -26,6 +28,7 @@
 #include <godot_cpp/classes/collision_shape3d.hpp>
 #include <godot_cpp/classes/cylinder_shape3d.hpp>
 #include <godot_cpp/classes/dir_access.hpp>
+#include <godot_cpp/classes/file_access.hpp>
 #include <godot_cpp/classes/geometry_instance3d.hpp>
 #include <godot_cpp/classes/hashing_context.hpp>
 #include <godot_cpp/classes/mesh_instance3d.hpp>
@@ -41,6 +44,7 @@
 #include <godot_cpp/classes/resource_saver.hpp>
 #include <godot_cpp/classes/sphere_shape3d.hpp>
 #include <godot_cpp/classes/sprite2d.hpp>
+#include <godot_cpp/classes/surface_tool.hpp>
 #include <godot_cpp/classes/texture2d.hpp>
 #include <godot_cpp/classes/tile_map_layer.hpp>
 #include <godot_cpp/classes/visual_instance3d.hpp>
@@ -112,6 +116,7 @@ struct Ctx {
 	bool want_instancing = false;
 	double visibility_auto_range = 0.0;
 	int hlod_cells = 0;
+	String hlod_stats_path;
 	int vis_pairs = 0;
 	bool assign_missing_guids = false;
 	int max_cell_nodes = 10000;
@@ -323,6 +328,7 @@ Dictionary make_report(Ctx &p_ctx, bool p_ok, const String &p_registry_path, con
 	report["registry_path"] = p_registry_path;
 	report["build_hash"] = p_build_hash;
 	report["hlod_cells"] = p_ctx.hlod_cells;
+	report["hlod_stats_path"] = p_ctx.hlod_stats_path;
 	report["visibility_pairs"] = p_ctx.vis_pairs;
 	return report;
 }
@@ -1144,6 +1150,194 @@ int apply_instancing_transformer_2d(Node *p_cell_root, const String &p_cell_key,
 	return excluded;
 }
 
+// ---- Merged HLOD generation (FR-34, merge+simplify slice) ----
+// Per (detail cell, material) groups accumulate world-space soup via
+// SurfaceTool::append_from; the soup is simplified with vendored
+// meshoptimizer and the referenced vertices gathered (first-use
+// order, every attribute stream remapped together). The single baked
+// atlas material is a later slice; surfaces keep their source
+// materials (or the layer's hlod_material_override). Arrays are
+// built once per group after collection so the stats CSV stays
+// complete even when the incremental hash gate skips repacking.
+struct MergedGroup {
+	Ref<Material> material;
+	Ref<SurfaceTool> tool;
+	Array arrays;
+	int64_t verts_in = 0;
+	int64_t tris_in = 0;
+	int64_t verts_out = 0;
+	int64_t tris_out = 0;
+};
+
+const double MERGED_SIMPLIFY_RATIO = 0.5;
+const float MERGED_SIMPLIFY_ERROR = 0.01f; // metres
+
+PackedVector3Array gather_vec3_array(const PackedVector3Array &p_src, const std::vector<int> &p_order) {
+	PackedVector3Array out;
+	out.resize(static_cast<int64_t>(p_order.size()));
+	Vector3 *w = out.ptrw();
+	const Vector3 *r = p_src.ptr();
+	for (size_t i = 0; i < p_order.size(); i++) {
+		w[i] = r[p_order[i]];
+	}
+	return out;
+}
+
+PackedVector2Array gather_vec2_array(const PackedVector2Array &p_src, const std::vector<int> &p_order) {
+	PackedVector2Array out;
+	out.resize(static_cast<int64_t>(p_order.size()));
+	Vector2 *w = out.ptrw();
+	const Vector2 *r = p_src.ptr();
+	for (size_t i = 0; i < p_order.size(); i++) {
+		w[i] = r[p_order[i]];
+	}
+	return out;
+}
+
+PackedColorArray gather_color_array(const PackedColorArray &p_src, const std::vector<int> &p_order) {
+	PackedColorArray out;
+	out.resize(static_cast<int64_t>(p_order.size()));
+	Color *w = out.ptrw();
+	const Color *r = p_src.ptr();
+	for (size_t i = 0; i < p_order.size(); i++) {
+		w[i] = r[p_order[i]];
+	}
+	return out;
+}
+
+PackedFloat32Array gather_tangent_array(const PackedFloat32Array &p_src, const std::vector<int> &p_order) {
+	PackedFloat32Array out;
+	if (p_src.size() < static_cast<int64_t>(p_order.size()) * 4) {
+		return out;
+	}
+	out.resize(static_cast<int64_t>(p_order.size()) * 4);
+	float *w = out.ptrw();
+	const float *r = p_src.ptr();
+	for (size_t i = 0; i < p_order.size(); i++) {
+		const float *src4 = r + static_cast<size_t>(p_order[i]) * 4;
+		float *dst4 = w + i * 4;
+		dst4[0] = src4[0];
+		dst4[1] = src4[1];
+		dst4[2] = src4[2];
+		dst4[3] = src4[3];
+	}
+	return out;
+}
+
+// Commits the group's soup, simplifies it, and stores the gathered
+// arrays plus in/out counts on the group. Falls back to the
+// unsimplified soup if meshoptimizer returns nothing usable.
+void build_merged_arrays(MergedGroup &p_group) {
+	p_group.arrays.clear();
+	p_group.arrays.resize(Mesh::ARRAY_MAX);
+	p_group.verts_in = 0;
+	p_group.tris_in = 0;
+	p_group.verts_out = 0;
+	p_group.tris_out = 0;
+	if (p_group.tool.is_null()) {
+		return;
+	}
+	Ref<ArrayMesh> tool_mesh = p_group.tool->commit();
+	if (!tool_mesh.is_valid() || tool_mesh->get_surface_count() == 0) {
+		return;
+	}
+	const Array src = tool_mesh->surface_get_arrays(0);
+	const PackedVector3Array verts = src[Mesh::ARRAY_VERTEX];
+	p_group.verts_in = verts.size();
+	if (p_group.verts_in == 0) {
+		return;
+	}
+	// Input indices: SurfaceTool commits indexed meshes (probed:
+	// 24 verts / 36 indices per box); sequential only as a fallback
+	// for a surface without an index buffer.
+	std::vector<unsigned int> indices;
+	if (src[Mesh::ARRAY_INDEX].get_type() == Variant::PACKED_INT32_ARRAY) {
+		const PackedInt32Array src_indices = src[Mesh::ARRAY_INDEX];
+		indices.resize(static_cast<size_t>(src_indices.size()));
+		const int32_t *iptr = src_indices.ptr();
+		for (size_t i = 0; i < indices.size(); i++) {
+			indices[i] = static_cast<unsigned int>(iptr[i]);
+		}
+	} else if (src[Mesh::ARRAY_INDEX].get_type() == Variant::PACKED_INT64_ARRAY) {
+		const PackedInt64Array src_indices = src[Mesh::ARRAY_INDEX];
+		indices.resize(static_cast<size_t>(src_indices.size()));
+		const int64_t *iptr = src_indices.ptr();
+		for (size_t i = 0; i < indices.size(); i++) {
+			indices[i] = static_cast<unsigned int>(iptr[i]);
+		}
+	} else {
+		indices.resize(static_cast<size_t>(p_group.verts_in));
+		for (size_t i = 0; i < indices.size(); i++) {
+			indices[i] = static_cast<unsigned int>(i);
+		}
+	}
+	p_group.tris_in = static_cast<int64_t>(indices.size()) / 3;
+	std::vector<float> positions(static_cast<size_t>(p_group.verts_in) * 3);
+	const Vector3 *vptr = verts.ptr();
+	for (int64_t i = 0; i < p_group.verts_in; i++) {
+		positions[static_cast<size_t>(i) * 3 + 0] = static_cast<float>(vptr[i].x);
+		positions[static_cast<size_t>(i) * 3 + 1] = static_cast<float>(vptr[i].y);
+		positions[static_cast<size_t>(i) * 3 + 2] = static_cast<float>(vptr[i].z);
+	}
+	std::vector<unsigned int> simplified(indices.size());
+	const size_t target = static_cast<size_t>(indices.size() * MERGED_SIMPLIFY_RATIO);
+	float result_error = 0.0f;
+	size_t out_count = meshopt_simplify(simplified.data(), indices.data(), indices.size(), positions.data(), static_cast<size_t>(p_group.verts_in), sizeof(float) * 3, target > 3 ? target : 3, MERGED_SIMPLIFY_ERROR, 0, &result_error);
+	if (out_count == 0 || out_count > indices.size()) {
+		simplified = indices;
+		out_count = indices.size();
+	}
+	// Gather referenced vertices (first-use order) and remap the
+	// simplified indices onto them; every attribute stream follows
+	// the same order.
+	std::vector<int> remap(static_cast<size_t>(p_group.verts_in), -1);
+	std::vector<int> order;
+	order.reserve(out_count);
+	PackedInt32Array new_indices;
+	new_indices.resize(static_cast<int64_t>(out_count));
+	int32_t *new_ptr = new_indices.ptrw();
+	for (size_t i = 0; i < out_count; i++) {
+		const unsigned int v = simplified[i];
+		if (remap[v] < 0) {
+			remap[v] = static_cast<int>(order.size());
+			order.push_back(static_cast<int>(v));
+		}
+		new_ptr[i] = remap[v];
+	}
+	p_group.arrays[Mesh::ARRAY_VERTEX] = gather_vec3_array(verts, order);
+	p_group.arrays[Mesh::ARRAY_INDEX] = new_indices;
+	if (src[Mesh::ARRAY_NORMAL].get_type() == Variant::PACKED_VECTOR3_ARRAY) {
+		const PackedVector3Array normals = src[Mesh::ARRAY_NORMAL];
+		if (normals.size() == p_group.verts_in) {
+			p_group.arrays[Mesh::ARRAY_NORMAL] = gather_vec3_array(normals, order);
+		}
+	}
+	if (src[Mesh::ARRAY_TANGENT].get_type() == Variant::PACKED_FLOAT32_ARRAY) {
+		const PackedFloat32Array tangents = src[Mesh::ARRAY_TANGENT];
+		p_group.arrays[Mesh::ARRAY_TANGENT] = gather_tangent_array(tangents, order);
+	}
+	if (src[Mesh::ARRAY_COLOR].get_type() == Variant::PACKED_COLOR_ARRAY) {
+		const PackedColorArray colors = src[Mesh::ARRAY_COLOR];
+		if (colors.size() == p_group.verts_in) {
+			p_group.arrays[Mesh::ARRAY_COLOR] = gather_color_array(colors, order);
+		}
+	}
+	if (src[Mesh::ARRAY_TEX_UV].get_type() == Variant::PACKED_VECTOR2_ARRAY) {
+		const PackedVector2Array uvs = src[Mesh::ARRAY_TEX_UV];
+		if (uvs.size() == p_group.verts_in) {
+			p_group.arrays[Mesh::ARRAY_TEX_UV] = gather_vec2_array(uvs, order);
+		}
+	}
+	if (src[Mesh::ARRAY_TEX_UV2].get_type() == Variant::PACKED_VECTOR2_ARRAY) {
+		const PackedVector2Array uvs2 = src[Mesh::ARRAY_TEX_UV2];
+		if (uvs2.size() == p_group.verts_in) {
+			p_group.arrays[Mesh::ARRAY_TEX_UV2] = gather_vec2_array(uvs2, order);
+		}
+	}
+	p_group.verts_out = static_cast<int64_t>(order.size());
+	p_group.tris_out = static_cast<int64_t>(out_count) / 3;
+}
+
 } // namespace
 
 // The export gate (FR-30): schema current, unique keys, every
@@ -1925,6 +2119,8 @@ static Dictionary run_build(const String &p_world_path, const String &p_output_d
 			std::map<std::string, std::map<std::string, MeshGroup>> mesh_groups_by_detail;
 			std::map<std::string, SpriteGroup> sprite_groups;
 			std::map<std::string, std::map<std::string, SpriteGroup>> sprite_groups_by_detail;
+			std::map<std::string, std::map<std::string, MergedGroup>> merged_groups_by_detail;
+			Ref<Material> hlod_material_override;
 			std::map<StringName, std::vector<MarkerInfo *>> actors_by_detail;
 			std::vector<MarkerInfo *> actors;
 			Ref<PackedScene> custom_proxy;
@@ -1992,7 +2188,12 @@ static Dictionary run_build(const String &p_world_path, const String &p_output_d
 						continue;
 					}
 					const bool is_instancing = layer->get_type() == WorldPartitionHLODLayer::TYPE_INSTANCING;
-					if (!is_instancing && !layer->get_proxy_scene().is_valid()) {
+					const bool is_merged = layer->get_type() == WorldPartitionHLODLayer::TYPE_MERGED;
+					if (is_merged && ctx.is_2d) {
+						ctx.warnings.append("W4: merged HLOD layers are 3D-only; layer '" + String(layer->get_id()) + "' skipped in a 2D world.");
+						continue;
+					}
+					if (!is_instancing && !is_merged && !layer->get_proxy_scene().is_valid()) {
 						ctx.warnings.append("W4: custom HLOD layer '" + String(layer->get_id()) + "' has no proxy scene; skipped.");
 						continue;
 					}
@@ -2048,6 +2249,77 @@ static Dictionary run_build(const String &p_world_path, const String &p_output_d
 									dmg.mesh = mi->get_mesh();
 									dmg.material = mat;
 									dmg.transforms.push_back(acc);
+									auto &detail_actors = group.actors_by_detail[StringName(detail_key)];
+									bool actor_seen = false;
+									for (MarkerInfo *seen_actor : detail_actors) {
+										if (seen_actor == &info) {
+											actor_seen = true;
+											break;
+										}
+									}
+									if (!actor_seen) {
+										detail_actors.push_back(&info);
+									}
+									group.instance_count++;
+									group.hash_material += String::num(acc.origin.x) + "," + String::num(acc.origin.y) + "," + String::num(acc.origin.z) + ";";
+									if (!actor_in_group(group, info.guid)) {
+										group.actors.push_back(&info);
+									}
+								});
+							}
+						};
+						// Merged twin: eligible mesh instances append their
+						// surfaces (world-space) into per-(detail, material)
+						// SurfaceTools; simplification runs after collection.
+						std::function<void(Node *)> collect_actor_merged = [&](Node *node) {
+							const TypedArray<Node> children = node->get_children();
+							for (int ci = 0; ci < children.size(); ci++) {
+								Node *child = live_object<Node>(children[ci]);
+								if (child == nullptr || subtree_disqualified_for_instancing(child)) {
+									continue;
+								}
+								walk_all(child, [&](Node *mn) {
+									MeshInstance3D *mi = Object::cast_to<MeshInstance3D>(mn);
+									if (mi == nullptr || !mi->get_mesh().is_valid()) {
+										return;
+									}
+									const auto acc_it = ctx.acc3.find(mn->get_instance_id());
+									const Transform3D acc = acc_it == ctx.acc3.end() ? Transform3D() : acc_it->second;
+									const AABB moved = transform_aabb(acc, mi->get_aabb());
+									const double largest = std::max(moved.size.x, std::max(moved.size.y, moved.size.z));
+									if (layer->get_min_extent_filter() > 0.0 && largest < layer->get_min_extent_filter()) {
+										return;
+									}
+									const Vector3 centre = moved.get_center();
+									const Vector3i coord = hlod_coord_for(part, centre, setup_cell_size);
+									const std::string gkey = hlod_key_for(part->get_partition_name(), k, coord).utf8().get_data();
+									HLODGroup &group = hlod_groups[gkey];
+									if (group.actors.empty() && group.instance_count == 0 && group.layer_id.is_empty()) {
+										group.key = StringName(gkey.c_str());
+										group.partition_name = part->get_partition_name();
+										group.setup_index = k;
+										group.coord = coord;
+										group.setup_cell_size = setup_cell_size;
+										group.setup_range = setup_range;
+										group.layer_id = layer->get_id();
+										group.hlod_material_override = layer->get_hlod_material_override();
+									}
+									const Vector3i detail_coord = hlod_coord_for(part, centre, part->get_cell_size());
+									const String detail_key = make_key(part->get_partition_name(), 0, detail_coord);
+									Ref<Mesh> mesh = mi->get_mesh();
+									for (int si = 0; si < mesh->get_surface_count(); si++) {
+										Ref<Material> mat = mi->get_material_override();
+										if (!mat.is_valid()) {
+											mat = mesh->surface_get_material(si);
+										}
+										const std::string mkey = String(resource_key(Ref<Resource>(mat))).utf8().get_data();
+										MergedGroup &mg = group.merged_groups_by_detail[detail_key.utf8().get_data()][mkey];
+										if (mg.tool.is_null()) {
+											mg.tool.instantiate();
+											mg.material = mat;
+										}
+										mg.tool->append_from(mesh, si, acc);
+									}
 									auto &detail_actors = group.actors_by_detail[StringName(detail_key)];
 									bool actor_seen = false;
 									for (MarkerInfo *seen_actor : detail_actors) {
@@ -2158,7 +2430,9 @@ static Dictionary run_build(const String &p_world_path, const String &p_output_d
 								});
 							}
 						};
-						if (is_instancing && ctx.is_2d) {
+						if (is_merged) {
+							collect_actor_merged(info.content);
+						} else if (is_instancing && ctx.is_2d) {
 							collect_actor_sprites(info.content);
 						} else if (is_instancing) {
 							collect_actor_meshes(info.content);
@@ -2196,6 +2470,37 @@ static Dictionary run_build(const String &p_world_path, const String &p_output_d
 							group.instance_count++;
 						}
 					}
+				}
+			}
+		}
+
+		// Merged groups: simplify once per group now (arrays cached
+		// for packing) and record stats rows, so the CSV stays
+		// complete even for cells the hash gate skips repacking.
+		struct MergedStatsRow {
+			String hlod_key;
+			String detail_key;
+			String material_key;
+			int64_t verts_in = 0;
+			int64_t tris_in = 0;
+			int64_t verts_out = 0;
+			int64_t tris_out = 0;
+		};
+		std::vector<MergedStatsRow> merged_stats;
+		for (auto &kv : hlod_groups) {
+			HLODGroup &group = kv.second;
+			for (auto &dkv : group.merged_groups_by_detail) {
+				for (auto &mgkv : dkv.second) {
+					build_merged_arrays(mgkv.second);
+					MergedStatsRow row;
+					row.hlod_key = group.key;
+					row.detail_key = String(dkv.first.c_str());
+					row.material_key = String(mgkv.first.c_str());
+					row.verts_in = mgkv.second.verts_in;
+					row.tris_in = mgkv.second.tris_in;
+					row.verts_out = mgkv.second.verts_out;
+					row.tris_out = mgkv.second.tris_out;
+					merged_stats.push_back(row);
 				}
 			}
 		}
@@ -2275,6 +2580,31 @@ static Dictionary run_build(const String &p_world_path, const String &p_output_d
 							mmi->set_owner(hlod_root);
 						}
 					}
+				} else if (!group.merged_groups_by_detail.empty()) {
+					for (const auto &dkv : group.merged_groups_by_detail) {
+						Node *gnode = make_cover_node(String(dkv.first.c_str()));
+						Ref<ArrayMesh> merged_mesh;
+						merged_mesh.instantiate();
+						for (const auto &mgkv : dkv.second) {
+							const PackedVector3Array mverts = mgkv.second.arrays[Mesh::ARRAY_VERTEX];
+							if (mverts.is_empty()) {
+								continue;
+							}
+							const int surf = merged_mesh->get_surface_count();
+							merged_mesh->add_surface_from_arrays(Mesh::PRIMITIVE_TRIANGLES, mgkv.second.arrays);
+							Ref<Material> smat = group.hlod_material_override.is_valid() ? group.hlod_material_override : mgkv.second.material;
+							if (smat.is_valid()) {
+								merged_mesh->surface_set_material(surf, smat);
+							}
+						}
+						if (merged_mesh->get_surface_count() > 0) {
+							MeshInstance3D *merged_node = memnew(MeshInstance3D);
+							merged_node->set_name("WPMerged_" + sha256_hex(String(dkv.first.c_str())).substr(0, 8));
+							merged_node->set_mesh(merged_mesh);
+							gnode->add_child(merged_node);
+							merged_node->set_owner(hlod_root);
+						}
+					}
 				} else if (!group.sprite_groups.empty()) {
 					for (const auto &sgkv : group.sprite_groups) {
 						MultiMeshInstance2D *mmi = create_multimesh_instance_2d(sgkv.second, "WPInstanced_" + sha256_hex(String(sgkv.first.c_str())).substr(0, 8));
@@ -2349,6 +2679,23 @@ static Dictionary run_build(const String &p_world_path, const String &p_output_d
 			desc->set_loading_range(group.setup_range);
 			cell_descs.push_back(desc);
 		}
+		if (!merged_stats.empty()) {
+			const String stats_path = join_path(ctx.output_dir, "hlod_stats.csv");
+			Ref<FileAccess> file = FileAccess::open(stats_path, FileAccess::WRITE);
+			if (file.is_valid()) {
+				auto csv_field = [](const String &p_s) -> String {
+					return "\"" + p_s.replace("\"", "\"\"") + "\"";
+				};
+				file->store_line("hlod_key,detail_key,material,verts_in,tris_in,verts_out,tris_out");
+				for (const MergedStatsRow &row : merged_stats) {
+					file->store_line(csv_field(row.hlod_key) + "," + csv_field(row.detail_key) + "," + csv_field(row.material_key) + "," + String::num_int64(row.verts_in) + "," + String::num_int64(row.tris_in) + "," + String::num_int64(row.verts_out) + "," + String::num_int64(row.tris_out));
+				}
+				ctx.hlod_stats_path = stats_path;
+			} else {
+				ctx.warnings.append("W4: could not write HLOD stats CSV to '" + stats_path + "'.");
+			}
+		}
+
 		// Detail cells point at the HLOD scene covering them, per setup.
 		for (size_t di = 0; di < detail_count; di++) {
 			Ref<WorldPartitionCellDesc> desc = cell_descs[static_cast<int>(di)];

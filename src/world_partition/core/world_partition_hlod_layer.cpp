@@ -26,7 +26,7 @@ void WorldPartitionHLODLayer::_bind_methods() {
 	// After both binds, or ClassDB drops the property. The hints never offer
 	// what the setters refuse.
 	ADD_PROPERTY(PropertyInfo(Variant::STRING_NAME, "id"), "set_id", "get_id");
-	ADD_PROPERTY(PropertyInfo(Variant::INT, "type", PROPERTY_HINT_ENUM, "None,Instancing,Custom"), "set_type", "get_type");
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "type", PROPERTY_HINT_ENUM, "None,Instancing,Custom,Merged"), "set_type", "get_type");
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "proxy_scene", PROPERTY_HINT_RESOURCE_TYPE, "PackedScene"), "set_proxy_scene", "get_proxy_scene");
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "hlod_material_override", PROPERTY_HINT_RESOURCE_TYPE, "Material"), "set_hlod_material_override", "get_hlod_material_override");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "min_extent_filter", PROPERTY_HINT_RANGE, "0,1000,0.1,or_greater"), "set_min_extent_filter", "get_min_extent_filter");
@@ -35,6 +35,7 @@ void WorldPartitionHLODLayer::_bind_methods() {
 	BIND_ENUM_CONSTANT(TYPE_NONE);
 	BIND_ENUM_CONSTANT(TYPE_INSTANCING);
 	BIND_ENUM_CONSTANT(TYPE_CUSTOM);
+	BIND_ENUM_CONSTANT(TYPE_MERGED);
 	BIND_ENUM_CONSTANT(EDITOR_DEFAULT);
 	BIND_ENUM_CONSTANT(EDITOR_ALWAYS_LOADED);
 	BIND_ENUM_CONSTANT(EDITOR_NEVER_LOADED);
@@ -56,8 +57,8 @@ StringName WorldPartitionHLODLayer::get_id() const {
 }
 
 void WorldPartitionHLODLayer::set_type(int p_type) {
-	if (p_type != TYPE_NONE && p_type != TYPE_INSTANCING && p_type != TYPE_CUSTOM) {
-		UtilityFunctions::push_error("WorldPartitionHLODLayer: type must be 0 (None), 1 (Instancing) or 2 (Custom), keeping the old value.");
+	if (p_type != TYPE_NONE && p_type != TYPE_INSTANCING && p_type != TYPE_CUSTOM && p_type != TYPE_MERGED) {
+		UtilityFunctions::push_error("WorldPartitionHLODLayer: type must be 0 (None), 1 (Instancing), 2 (Custom) or 3 (Merged), keeping the old value.");
 		return;
 	}
 	type = static_cast<HLODType>(p_type);

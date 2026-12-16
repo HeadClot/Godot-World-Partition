@@ -744,6 +744,116 @@ func test_builder_generates_2d_instancing_hlod_cells() -> void:
 	hlod_inst.free()
 
 
+func _surface_tris(mesh: Mesh) -> int:
+	var arrays := mesh.surface_get_arrays(0)
+	if arrays[Mesh.ARRAY_INDEX] != null:
+		var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		return idx.size() / 3
+	return arrays[Mesh.ARRAY_VERTEX].size() / 3
+
+
+func test_builder_generates_merged_hlod_cells() -> void:
+	var layer := WorldPartitionHLODLayer.new()
+	layer.id = &"MergedProps"
+	layer.type = WorldPartitionHLODLayer.TYPE_MERGED
+	var settings := _settings_with_hlod(layer)
+	var root := Node3D.new()
+	root.name = "Authoring"
+	var shared := SphereMesh.new()
+	shared.radius = 1.5
+	shared.height = 3.0
+	shared.radial_segments = 24
+	shared.rings = 12
+	var prop_tris := _surface_tris(shared)
+	var ground_tris := 12 # BoxMesh 20^3 from _marker_3d (indexed, 36 indices)
+	for gx in [0, 1]:
+		var marker := _marker_3d(&"wp_merged_%d" % gx, Vector3(gx * 128 + 64, 0, 64), 20.0)
+		marker.hlod_layer = layer
+		var content: Node = marker.get_child(0)
+		for p in 5:
+			var prop := MeshInstance3D.new()
+			prop.name = "Prop_%d" % p
+			prop.mesh = shared
+			prop.position = Vector3(p * 10 - 20, 4, p * 7)
+			content.add_child(prop)
+		root.add_child(marker)
+	_pack_to(root, "user://wp_authoring_merged.tscn")
+	root.free()
+	var report := _build("user://wp_authoring_merged.tscn", "user://wp_builder_merged", settings, {"force_rebuild": true})
+	assert_true(report["ok"], "%s" % _errors_text(report))
+	assert_eq(report["hlod_cells"], 1, "both detail cells fall in one 256m HLOD cell")
+	var registry: WorldPartitionRegistry = ResourceLoader.load(report["registry_path"], "WorldPartitionRegistry", ResourceLoader.CACHE_MODE_REPLACE)
+	var hlod_descs: Array = []
+	var detail_descs: Array = []
+	for desc in registry.cells:
+		(detail_descs if not desc.is_hlod else hlod_descs).append(desc)
+	assert_eq(detail_descs.size(), 2)
+	assert_eq(hlod_descs.size(), 1)
+	if hlod_descs.is_empty():
+		return
+	var hlod_desc: WorldPartitionCellDesc = hlod_descs[0]
+	assert_eq(hlod_desc.key, &"Main:HLOD0:0,0,0")
+	for desc in detail_descs:
+		assert_eq(desc.hlod_scene_paths.size(), 1)
+		assert_eq(desc.hlod_scene_paths[0], hlod_desc.scene_path, "detail points at its HLOD scene")
+	var hlod_scene: PackedScene = ResourceLoader.load(hlod_desc.scene_path, "PackedScene", ResourceLoader.CACHE_MODE_REPLACE)
+	var hlod_inst: Node = hlod_scene.instantiate()
+	assert_true(hlod_inst.get_node_or_null("Cover_Main_L0_0_0_0") != null, "per-detail cover group for cell 0")
+	assert_true(hlod_inst.get_node_or_null("Cover_Main_L0_1_0_0") != null, "per-detail cover group for cell 1")
+	var merged_nodes := _find_all(hlod_inst, "MeshInstance3D")
+	assert_eq(merged_nodes.size(), 2, "one merged node per cover group (single material)")
+	# Input per detail cell: ground box (12 tris) + 5 dense sphere
+	# props. Simplification must strictly reduce the total while
+	# keeping the shapes (boxes cannot collapse within the 1cm error
+	# cap; spheres are the realistic merged-HLOD content).
+	var total_tris := 0
+	var total_aabb := AABB()
+	var first := true
+	for node in merged_nodes:
+		var mesh: Mesh = node.mesh
+		assert_true(mesh is ArrayMesh, "merged proxy is an ArrayMesh")
+		total_tris += _surface_tris(mesh)
+		var aabb: AABB = node.get_aabb()
+		total_aabb = aabb if first else total_aabb.merge(aabb)
+		first = false
+	assert_gt(total_tris, 0, "merged geometry exists")
+	var expected_input := 2 * (5 * prop_tris + ground_tris)
+	assert_lt(total_tris, expected_input, "simplified below the %d input triangles (got %d)" % [expected_input, total_tris])
+	assert_gt(total_tris, expected_input / 4, "simplification keeps the shapes (got %d of %d)" % [total_tris, expected_input])
+	assert_true(total_aabb.has_point(Vector3(44, 4, 64)), "merged bounds cover prop0 of cell 0: %s" % str(total_aabb))
+	hlod_inst.free()
+	# Stats CSV: header + quoted rows, tris_out below tris_in overall.
+	var stats_path: String = report.get("hlod_stats_path", "")
+	assert_true(not stats_path.is_empty(), "report names the stats CSV")
+	assert_true(ResourceLoader.exists(stats_path) or FileAccess.file_exists(stats_path), "stats CSV written: %s" % stats_path)
+	if FileAccess.file_exists(stats_path):
+		var text := FileAccess.get_file_as_string(stats_path)
+		assert_true(text.contains("tris_in") and text.contains("tris_out"), "CSV header names triangle counts")
+		assert_true(text.contains("Main:HLOD0:0,0,0"), "CSV row names the HLOD cell")
+		var tris_in_total := 0
+		var tris_out_total := 0
+		for line in text.split("\n"):
+			if line.begins_with("hlod_key") or line.strip_edges() == "":
+				continue
+			var fields: Array[String] = []
+			var cur := ""
+			var in_quotes := false
+			for ch in line:
+				if ch == "\"":
+					in_quotes = not in_quotes
+				elif ch == "," and not in_quotes:
+					fields.append(cur)
+					cur = ""
+				else:
+					cur += ch
+			fields.append(cur)
+			assert_eq(fields.size(), 7, "csv row shape: %s" % line)
+			tris_in_total += int(fields[4])
+			tris_out_total += int(fields[6])
+		assert_gt(tris_in_total, 0, "csv recorded input triangles")
+		assert_lt(tris_out_total, tris_in_total, "csv shows simplification pays off")
+
+
 func test_builder_generates_custom_hlod_proxies() -> void:
 	var proxy_root := Node3D.new()
 	proxy_root.name = "FarProxy"

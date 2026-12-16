@@ -20,6 +20,10 @@ public:
 		TYPE_NONE = 0,
 		TYPE_INSTANCING = 1,
 		TYPE_CUSTOM = 2,
+		// FR-34: per-HLOD-cell merged/simplified ArrayMesh proxies
+		// (per-material surfaces; runtime shape identical to the
+		// other generated types).
+		TYPE_MERGED = 3,
 	};
 
 	enum EditorLoadingBehavior : int {

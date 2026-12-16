@@ -153,8 +153,11 @@ authoring `PackedScene`, instantiates off-tree, and works on that copy.
    `include_in_hlod`, matching layer id) contribute instances (instancing
    type: 3D mesh instances grouped by mesh+material, 2D eligible sprites
    grouped by texture; spatially partitioned per HLOD cell with per-detail
-   `Cover_<detail>` subgroups, `min_extent_filter` applied) or proxy
-   instances (custom type).
+   `Cover_<detail>` subgroups, `min_extent_filter` applied; merged type:
+   eligible 3D meshes merged per detail cell and material and simplified
+   with vendored meshoptimizer into static proxies) or proxy instances
+   (custom type). Merged builds also emit `hlod_stats.csv`
+   (verts/tris in→out per detail cell and material).
    HLOD scenes land in `hlod/`, descriptors join the registry with
    `is_hlod`/setup index/range, and detail descriptors get per-setup
    `hlod_scene_paths`.

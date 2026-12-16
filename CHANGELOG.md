@@ -4,6 +4,18 @@ All notable changes to Godot World Partition are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 the project targets Godot 4.8 only and single-precision builds.
 
+## [Unreleased]
+
+### Post-1.0 — stabilization, 2D depth, merged HLOD
+
+- HLOD swap stabilization (per-detail Cover groups) and a windowed
+  AC-19 harness; threaded-load drain on world shutdown.
+- 2D instancing: ISM cell transformer for sprites (per-texture
+  `MultiMeshInstance2D` groups) and instancing HLOD generation in 2D.
+- FR-34 merged HLOD (merge+simplify slice): `TYPE_MERGED` layers with
+  vendored meshoptimizer — per-material static proxies per detail cell,
+  `hlod_stats.csv` build stats. Single-atlas material bake deferred.
+
 ## [1.0.0] — 2026-12-15
 
 First packaged release: Phases 1–4 of the implementation plan.
