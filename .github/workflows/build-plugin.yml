@@ -185,11 +185,12 @@ jobs:
             { platform: web, arch: wasm32, os: ubuntu-24.04, threads: "yes", lto_input: "${{ github.event.inputs.lto_web_threads || 'none' }}" }
           ]
         target-type: ${{ fromJson(needs.init-config.outputs.target_types) }}
-        # The macos leg is skipped (not removed): delete this exclude to
-        # re-enable. iOS (also on macos-26 runners) still builds; merge and
-        # release are unaffected (the leg simply does not expand).
+        # The macos and ios legs are skipped (not removed): delete these
+        # excludes to re-enable. Merge and release are unaffected (the
+        # legs simply do not expand).
         exclude:
           - target: { platform: macos, arch: universal, os: macos-26, lto_input: "${{ github.event.inputs.lto_macos || 'auto' }}" }
+          - target: { platform: ios, arch: arm64, os: macos-26, lto_input: "${{ github.event.inputs.lto_ios || 'auto' }}" }
 
     env:
       PLUGIN_NAME: ${{ needs.init-config.outputs.plugin_name }}
