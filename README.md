@@ -34,6 +34,14 @@ cell streaming with hysteresis and frame budgets — in both 3D and 2D.
 Godot 4.8 only (`compatibility_minimum = "4.8"`), single-precision builds.
 MIT licensed. See `CHANGELOG.md` for release notes.
 
+> **Platform support note:** macOS and iOS builds are not supported at the
+> moment. GitHub Actions repeatedly failed to pick up a runner for the
+> macOS build jobs (cancelled before starting; iOS builds depend on the
+> same scarce macOS runner pool), so those CI legs are currently excluded
+> (`matrix.exclude` in the workflows — delete the exclude blocks to
+> re-enable once runners are reliably available) and no verified
+> macOS/iOS binaries are shipped.
+
 ## Install
 
 Copy the release zip contents into your project root so both addons land in
