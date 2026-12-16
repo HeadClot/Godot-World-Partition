@@ -157,6 +157,12 @@ func test_ac10_teleport_staging_then_origin_unloads() -> void:
 	var staging := _source_at(world, Vector3(320, 0, 64))
 	assert_false(world.is_streaming_completed(staging), "not complete before destination streams")
 	assert_true(await _wait_for(world, &"Main:L0:2,0,0", WorldPartitionWorld.CELL_ACTIVATED), "destination activated by staging source")
+	# Completion covers the staging source's whole desired set, whose
+	# other cells may still be activating on threaded loads; wait for
+	# the predicate itself (wall clock, like _wait_for).
+	var gate_deadline := Time.get_ticks_msec() + 30000
+	while not world.is_streaming_completed(staging) and Time.get_ticks_msec() < gate_deadline:
+		await idle(1)
 	assert_true(world.is_streaming_completed(staging), "streaming completed gate opens")
 	# Teleport: move the player source, disable the staging source,
 	# origin cells must unload after the dwell.
@@ -189,8 +195,7 @@ func test_ac12_boundary_oscillation_does_not_cycle() -> void:
 func test_ac14_all_signals_typed_payloads() -> void:
 	var path := "user://wp_stream_signals.tscn"
 	_cell_scene(path, &"Main:L0:0,0,0")
-	var missing := _desc(&"Main:L0:5,0,0", Vector3i(5, 0, 0), "user://wp_stream_missing.tscn")
-	var world := _world_with([_desc(&"Main:L0:0,0,0", Vector3i(0, 0, 0), path), missing], _settings())
+	var world := _world_with([_desc(&"Main:L0:0,0,0", Vector3i(0, 0, 0), path)], _settings())
 	add(world)
 	var seen: Dictionary = {}
 	world.cell_loading_started.connect(func(k: StringName) -> void: seen["loading"] = k)
@@ -198,8 +203,6 @@ func test_ac14_all_signals_typed_payloads() -> void:
 	world.cell_activated.connect(func(k: StringName) -> void: seen["activated"] = k)
 	world.cell_deactivated.connect(func(k: StringName) -> void: seen["deactivated"] = k)
 	world.cell_unloaded.connect(func(k: StringName) -> void: seen["unloaded"] = k)
-	var errors_seen: Array = []
-	world.streaming_error.connect(func(k: StringName, e: String) -> void: errors_seen.append([k, e]))
 	var completed: Array = []
 	world.all_sources_completed.connect(func(p: StringName) -> void: completed.append(p))
 	var layer_seen: Array = []
@@ -208,9 +211,9 @@ func test_ac14_all_signals_typed_payloads() -> void:
 	assert_true(await _wait_for(world, &"Main:L0:0,0,0", WorldPartitionWorld.CELL_ACTIVATED))
 	for key in ["loading", "loaded", "activated"]:
 		assert_eq(seen[key], &"Main:L0:0,0,0", "signal %s payload" % key)
-	# Completion also waits for the missing cell's load to fail out of
-	# LOADING, which lags activation on loaded runners (wall clock, like
-	# _wait_for); the assert itself is unchanged.
+	# Completion on a clean world depends only on the good cell. (The
+	# missing-scene case lives in its own test below; sharing one world
+	# made completion race the error path on loaded runners.)
 	var completed_deadline := Time.get_ticks_msec() + 30000
 	while not completed.has(&"Main") and Time.get_ticks_msec() < completed_deadline:
 		await idle(1)
@@ -219,7 +222,19 @@ func test_ac14_all_signals_typed_payloads() -> void:
 	assert_true(await _wait_for(world, &"Main:L0:0,0,0", WorldPartitionWorld.CELL_UNLOADED))
 	assert_eq(seen["deactivated"], &"Main:L0:0,0,0")
 	assert_eq(seen["unloaded"], &"Main:L0:0,0,0")
-	# Missing cell scene surfaces as streaming_error, not a sync crash.
+	assert_true(world.set_data_layer_runtime_state(&"holiday", 0))
+	assert_eq(layer_seen.size(), 1)
+	assert_eq(layer_seen[0], [&"holiday", 2, 0])
+
+
+func test_ac14_missing_cell_scene_surfaces_streaming_error() -> void:
+	var missing := _desc(&"Main:L0:5,0,0", Vector3i(5, 0, 0), "user://wp_stream_missing.tscn")
+	var world := _world_with([missing], _settings())
+	add(world)
+	var errors_seen: Array = []
+	world.streaming_error.connect(func(k: StringName, e: String) -> void: errors_seen.append([k, e]))
+	# Pinned desire forces a load attempt; the missing scene surfaces
+	# as streaming_error (desire cleared + cooldown), not a sync crash.
 	world.pin_cell(&"Main:L0:5,0,0", true)
 	var error_deadline := Time.get_ticks_msec() + 30000
 	while errors_seen.is_empty() and Time.get_ticks_msec() < error_deadline:
@@ -227,9 +242,7 @@ func test_ac14_all_signals_typed_payloads() -> void:
 	assert_eq(errors_seen.size(), 1, "one streaming_error for the missing cell: %s" % str(errors_seen))
 	assert_eq(errors_seen[0][0], &"Main:L0:5,0,0")
 	assert_true(String(errors_seen[0][1]).contains("missing"), "error text names the problem")
-	assert_true(world.set_data_layer_runtime_state(&"holiday", 0))
-	assert_eq(layer_seen.size(), 1)
-	assert_eq(layer_seen[0], [&"holiday", 2, 0])
+	assert_eq(world.get_cell_state(&"Main:L0:5,0,0"), WorldPartitionWorld.CELL_UNLOADED, "failed cell stays unloaded")
 
 
 func test_ac5_region_preview_loads_only_region_cells() -> void:
