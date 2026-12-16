@@ -3,6 +3,11 @@
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
 
+// Binding pattern used across the resource classes in this file:
+// bind every accessor first, then ADD_PROPERTY (order matters or
+// ClassDB silently drops the property). Validated setters refuse
+// bad values with one exact error and keep the old value; inspector
+// hints never offer what setters refuse (AGENTS.md 5.2/5.3).
 void WorldPartitionMarker2D::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_guid", "guid"), &WorldPartitionMarker2D::set_guid);
 	ClassDB::bind_method(D_METHOD("get_guid"), &WorldPartitionMarker2D::get_guid);

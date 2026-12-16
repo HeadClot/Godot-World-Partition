@@ -124,6 +124,9 @@ StringName str_name(const String &p_s) {
 	return StringName(p_s);
 }
 
+// SHA-256 hex for GUIDs, content hashes and the registry build
+// hash. Determinism is a hard requirement (AC-4): no timestamps,
+// no RNG anywhere in generated output.
 String sha256_hex(const String &p_text) {
 	Ref<HashingContext> ctx;
 	ctx.instantiate();
@@ -150,6 +153,8 @@ void ensure_dir(const String &p_path) {
 	DirAccess::make_dir_recursive_absolute(absolute);
 }
 
+// PackedScene only stores nodes owned by the pack root, so every
+// duplicated subtree gets its owner reset to the pack root.
 void set_owners_recursive(Node *p_node, Node *p_owner) {
 	p_node->set_owner(p_owner);
 	const TypedArray<Node> children = p_node->get_children();
@@ -161,6 +166,7 @@ void set_owners_recursive(Node *p_node, Node *p_owner) {
 	}
 }
 
+// Subtree node count feeding est_cost and the W3 budget warning.
 int count_nodes_recursive(Node *p_node) {
 	int count = 1;
 	const TypedArray<Node> children = p_node->get_children();
@@ -184,6 +190,9 @@ void walk_all(Node *p_node, const std::function<void(Node *)> &p_fn) {
 	}
 }
 
+// Accumulated transforms relative to the authoring root, computed
+// off-tree from local transforms (global_transform is meaningless
+// off-tree). These maps key every later bounds/transform decision.
 void build_acc3(Node *p_node, const Transform3D &p_parent, Ctx &p_ctx) {
 	Transform3D acc = p_parent;
 	if (Node3D *node3d = Object::cast_to<Node3D>(p_node)) {
@@ -214,6 +223,8 @@ void build_acc2(Node *p_node, const Transform2D &p_parent, Ctx &p_ctx) {
 	}
 }
 
+// Corner-transform + merge: rotation-safe without relying on
+// AABB transform semantics for scaled/rotated nodes.
 AABB transform_aabb(const Transform3D &p_xform, const AABB &p_aabb) {
 	Vector3 lo = p_aabb.position;
 	Vector3 hi = p_aabb.position + p_aabb.size;
@@ -312,6 +323,10 @@ Dictionary make_report(Ctx &p_ctx, bool p_ok, const String &p_registry_path, con
 	return report;
 }
 
+// Bounds priority: bounds_override (transformed by the marker's
+// accumulated transform), else union of VisualInstance3D AABBs and
+// collision-shape extents, else the content origin as a point.
+// Results live in authoring-root space.
 void compute_bounds_3d(Ctx &p_ctx, MarkerInfo &p_marker) {
 	if (WorldPartitionMarker *marker = Object::cast_to<WorldPartitionMarker>(p_marker.node)) {
 		const AABB override_aabb = marker->get_bounds_override();
@@ -368,6 +383,11 @@ void compute_bounds_3d(Ctx &p_ctx, MarkerInfo &p_marker) {
 	}
 }
 
+// Bounds priority per SS10.4: override, TileMapLayer used-rect
+// corners via map_to_local, sprite rects, Polygon2D points,
+// NavigationRegion2D bounds, shape rects; point fallback warns
+// W-2D1. E-2D1 fires when a layer's used rect leaves the int16
+// tile-coordinate range (content would corrupt, not just spill).
 void compute_bounds_2d(Ctx &p_ctx, MarkerInfo &p_marker) {
 	if (WorldPartitionMarker2D *marker = Object::cast_to<WorldPartitionMarker2D>(p_marker.node)) {
 		const Rect2 override_rect = marker->get_bounds_override();
@@ -452,6 +472,8 @@ void compute_bounds_2d(Ctx &p_ctx, MarkerInfo &p_marker) {
 	}
 }
 
+// Deterministic content fingerprint input: node names + local
+// transforms in tree order. Any authored change flips the hash.
 String describe_subtree(Node *p_node) {
 	String out;
 	walk_all(p_node, [&](Node *node) {
@@ -476,6 +498,8 @@ struct MeshGroup {
 	std::vector<Transform3D> transforms;
 };
 
+// Grouping identity for meshes/materials: saved resource path when
+// available, instance id for in-memory resources (tests, probes).
 String resource_key(const Ref<Resource> &p_res) {
 	if (!p_res.is_valid()) {
 		return "@null";
@@ -489,6 +513,8 @@ String resource_key(const Ref<Resource> &p_res) {
 
 Transform3D acc_relative_to(Node *p_root, Node *p_node);
 
+// '..' segments to the common ancestor, then down by name.
+// Used for visibility_parent anchoring between separate nodes.
 String relative_node_path(Node *p_from, Node *p_to) {
 	std::vector<Node *> from_chain;
 	for (Node *cur = p_from; cur != nullptr; cur = cur->get_parent()) {
@@ -521,6 +547,12 @@ String relative_node_path(Node *p_from, Node *p_to) {
 
 // T3.6 visibility-range auto-config (opt-in): pairs a "<name>_proxy"
 // GeometryInstance3D with its same-parent "<name>" detail node.
+// Pairs same-parent <name> / <name>_proxy GeometryInstance3D
+// siblings: detail ends at R, proxy begins at 0.8R (hysteresis
+// band). Co-located pairs get NO visibility_parent (it would
+// inherit the detail's end range and cull the proxy — probed
+// windowed in worlds/demo_vis); offset pairs anchor both nodes
+// to their common parent instead.
 void apply_visibility_helper(Node *p_cell_root, double p_range, Ctx &p_ctx) {
 	std::vector<GeometryInstance3D *> proxies;
 	walk_all(p_cell_root, [&](Node *node) {
@@ -571,6 +603,10 @@ bool subtree_has_mesh(Node *p_node) {
 	return found;
 }
 
+// Whole-subtree disqualification: script, collision, live signal
+// connections or a wp_guid stamp anywhere inside excludes the
+// root AND blocks descent (a mesh inside a collision body must
+// stay with its body).
 bool subtree_disqualified_for_instancing(Node *p_node) {
 	bool bad = false;
 	walk_all(p_node, [&](Node *node) {
@@ -625,6 +661,8 @@ bool subtree_eligible_for_instancing(Node *p_node) {
 	return ok && has_mesh;
 }
 
+// Accumulates cell-root-relative transforms into (mesh, material)
+// groups. Accumulation includes the mesh node's own transform.
 void collect_mesh_instances(Node *p_node, const Transform3D &p_parent_acc, std::map<std::string, MeshGroup> &p_groups) {
 	Transform3D acc = p_parent_acc;
 	if (Node3D *node3d = Object::cast_to<Node3D>(p_node)) {
@@ -650,6 +688,11 @@ void collect_mesh_instances(Node *p_node, const Transform3D &p_parent_acc, std::
 	}
 }
 
+// Builds one MultiMeshInstance3D from a group. Transforms are
+// written twice on purpose: set_instance_transform for the live
+// RenderingServer path, and set_buffer (probed layout) so packed
+// scenes keep the data when built headless (dummy RS drops the
+// former — see the comment at the buffer block).
 MultiMeshInstance3D *create_multimesh_instance(const MeshGroup &p_group, const String &p_name) {
 	Ref<MultiMesh> multimesh;
 	multimesh.instantiate();
@@ -692,6 +735,8 @@ MultiMeshInstance3D *create_multimesh_instance(const MeshGroup &p_group, const S
 	return mmi;
 }
 
+// Product of local transforms from just below p_root down to
+// p_node (inclusive), root-first. Identity when p_node == p_root.
 Transform3D acc_relative_to(Node *p_root, Node *p_node) {
 	std::vector<Node *> chain;
 	for (Node *cur = p_node; cur != nullptr && cur != p_root; cur = cur->get_parent()) {
@@ -709,6 +754,10 @@ Transform3D acc_relative_to(Node *p_root, Node *p_node) {
 // Replaces eligible mesh subtrees below the cell's content roots with
 // per-(mesh, material) MultiMeshInstance3D nodes. Returns the number
 // of mesh-bearing subtrees excluded (script/collision/signals/GUID).
+// FR-10: maximal eligible subtrees below content roots collapse
+// into WPInstanced_* MultiMesh nodes. Transforms are collected
+// BEFORE any removal so offsets stay exact; content roots
+// themselves are never candidates (GUID-stamped actors stay whole).
 int apply_instancing_transformer(Node *p_cell_root, const String &p_cell_key, Ctx &p_ctx) {
 	std::vector<Node *> eligible_roots;
 	int excluded = 0;
@@ -768,6 +817,9 @@ int apply_instancing_transformer(Node *p_cell_root, const String &p_cell_key, Ct
 
 } // namespace
 
+// The export gate (FR-30): schema current, unique keys, every
+// cell scene present in the project. Errors name files. Used by
+// the CLI exit codes, the editor export plugin and the suites.
 Dictionary WorldPartitionBuilder::validate_registry(const String &p_registry_path) {
 	Dictionary report;
 	PackedStringArray errors;
@@ -814,6 +866,16 @@ Dictionary WorldPartitionBuilder::validate_registry(const String &p_registry_pat
 	return report;
 }
 
+// The single pipeline behind build_cells / validate_world /
+// build_hlod. Phases: settings resolution -> inventory (markers,
+// GUIDs, layer definitions + cycle guards) -> cross-cell E1 scan ->
+// bounds + loose-grid assignment (+W1/W3) -> grouping -> override
+// validation -> [write phase only] dir creation, bootstrap pack,
+// detail cell packs (transformer + visibility helper applied in
+// memory before pack), HLOD generation, registry write.
+// Validation errors abort before anything is written; report_only
+// stops after assignment. The authoring instance is off-tree
+// throughout and freed on every return path.
 static Dictionary run_build(const String &p_world_path, const String &p_output_dir, const Dictionary &p_options, bool p_write) {
 	Ctx ctx;
 	ctx.world_path = p_world_path;
@@ -896,6 +958,10 @@ static Dictionary run_build(const String &p_world_path, const String &p_output_d
 		build_acc3(root_inst, Transform3D(), ctx);
 	}
 
+	// Inventory: markers with GUID/partition validation, nested and
+	// empty marker detection, and layer-definition registration
+	// (parent chains walked once here so hierarchy/filters/cycles
+	// are settled before any cell work happens).
 	// Inventory markers.
 	std::map<std::string, String> guid_paths;
 	std::function<void(Node *, const String &, bool)> collect = [&](Node *node, const String &p_prefix, bool p_inside_marker) {
@@ -1055,6 +1121,8 @@ static Dictionary run_build(const String &p_world_path, const String &p_output_d
 		}
 	}
 
+	// E1 scan: signal connections crossing an ownership boundary
+	// (cell<->cell, cell<->bootstrap) would break when scenes split.
 	// Cross-cell references (E1).
 	{
 		std::map<Node *, std::string> owner_by_content;
@@ -1101,6 +1169,9 @@ static Dictionary run_build(const String &p_world_path, const String &p_output_d
 		});
 	}
 
+	// Bounds + assignment: level = lowest grid fitting the largest
+	// bounds dimension; cell = centre rule; W1 spill and W3 size
+	// warnings collected here, errors still abort later phases.
 	// Bounds, assignment, warnings.
 	for (auto &info_ptr : ctx.markers) {
 		MarkerInfo &info = *info_ptr;
@@ -1167,6 +1238,8 @@ static Dictionary run_build(const String &p_world_path, const String &p_output_d
 		}
 	}
 
+	// Grouping: spatially-loaded markers bucket by cell key;
+	// always-loaded markers go to bootstrap; main-world-only drop.
 	// Group spatially-loaded markers into cells.
 	std::map<std::string, CellGroup> groups;
 	std::vector<MarkerInfo *> bootstrap_markers;
@@ -1262,6 +1335,9 @@ static Dictionary run_build(const String &p_world_path, const String &p_output_d
 		}
 	}
 
+	// Overrides are validated up front (key + GUID set must match
+	// the computed cell) so a bad override aborts with nothing
+	// written, exactly like other validation errors.
 	// FR-9 overrides are validated before anything is written.
 	if (!ctx.output_dir.is_empty()) {
 		for (auto &kv : groups) {
@@ -1355,6 +1431,9 @@ static Dictionary run_build(const String &p_world_path, const String &p_output_d
 		return true;
 	};
 
+	// Write phase: bootstrap packs unmarked direct children plus
+	// content of spatially_loaded=false markers, transforms kept
+	// relative to the authoring root.
 	// Bootstrap scene.
 	{
 		Node *bootstrap_root = ctx.is_2d ? static_cast<Node *>(memnew(Node2D)) : static_cast<Node *>(memnew(Node3D));
@@ -1497,6 +1576,11 @@ static Dictionary run_build(const String &p_world_path, const String &p_output_d
 		cell_descs.push_back(desc);
 	}
 
+	// HLOD generation: per setup, eligible actors (include_in_hlod,
+	// matching layer id) contribute instanced meshes (grouped by
+	// covering detail cell for Cover_<detail> subgroups) or custom
+	// proxy instances at their anchors. Detail descriptors get
+	// per-setup hlod_scene_paths afterwards.
 	// ---- HLOD generation (Phase 3, T3.1-T3.4) ----
 	{
 		ensure_dir(join_path(ctx.output_dir, "hlod"));

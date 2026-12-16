@@ -7,6 +7,9 @@ static std::string key_str(const StringName &p_key) {
 	return String(p_key).utf8().get_data();
 }
 
+// Index descriptors by key (first wins on duplicates: the builder
+// guarantees uniqueness, hand-made registries may not). Empty-AABB
+// bounds are derived in set_partitions once grid info exists.
 void WPStreamerCore::set_cells(const TypedArray<WorldPartitionCellDesc> &p_cells) {
 	records.clear();
 	index_by_key.clear();
@@ -33,10 +36,15 @@ void WPStreamerCore::set_cells(const TypedArray<WorldPartitionCellDesc> &p_cells
 	}
 }
 
+// Mirror-pass inputs: per-partition setup cell sizes/ranges, already
+// resolved by the world from partition hlod_setups (doubling rule).
 void WPStreamerCore::set_hlod_setups(const StringName &p_partition, const std::vector<WPHLODSetupInfo> &p_setups) {
 	hlod_setups[key_str(p_partition)] = p_setups;
 }
 
+// Stores grid infos and backfills empty descriptor AABBs from the
+// partition grid (builder registries always carry content bounds;
+// hand-built test registries often leave aabb empty).
 void WPStreamerCore::set_partitions(const std::vector<WPPartitionInfo> &p_partitions) {
 	partitions = p_partitions;
 	// A descriptor with an empty AABB (hand-made registries in tests)
@@ -60,6 +68,8 @@ const WPPartitionInfo *WPStreamerCore::find_partition(const StringName &p_name) 
 	return nullptr;
 }
 
+// Level 0 is cell_size; each level doubles. Level is clamped to
+// [0, 30] so exponential size growth can never overflow.
 double WPStreamerCore::level_cell_size(const WPPartitionInfo &p_partition, int p_level) const {
 	double size = p_partition.cell_size;
 	const int clamped = p_level < 0 ? 0 : (p_level > 30 ? 30 : p_level);
@@ -69,6 +79,9 @@ double WPStreamerCore::level_cell_size(const WPPartitionInfo &p_partition, int p
 	return size;
 }
 
+// Plane-aware distance to an AABB: DIM_2D tests XY, 3D is_2d tests
+// XZ, volume partitions test XYZ. Zero when inside on tested axes.
+// This is the exact metric the hysteresis thresholds compare against.
 double WPStreamerCore::distance_to_bounds(const Vector3 &p_position, const AABB &p_bounds, const WPPartitionInfo &p_partition) {
 	const Vector3 lo = p_bounds.position;
 	const Vector3 hi = p_bounds.position + p_bounds.size;
@@ -109,6 +122,8 @@ AABB WPStreamerCore::derive_bounds(const WPPartitionInfo &p_partition, const Vec
 	return AABB(Vector3(o.x + static_cast<real_t>(p_coord.x) * s, o.y + static_cast<real_t>(p_coord.y) * s, o.z + static_cast<real_t>(p_coord.z) * s), Vector3(s, s, s));
 }
 
+// FR-21: a filtered layer imposes no cap on the other role.
+// Unknown layers default to Both (applies everywhere).
 bool WPStreamerCore::layer_filter_applies(const std::string &p_layer_id) const {
 	const auto it = layer_filters.find(p_layer_id);
 	if (it == layer_filters.end()) {
@@ -123,6 +138,9 @@ bool WPStreamerCore::layer_filter_applies(const std::string &p_layer_id) const {
 	return true;
 }
 
+// Effective cap for one cell: OR takes the max over applicable
+// layers, AND the min. If EVERY layer is filtered out for this role
+// the cell is uncapped (Activated), not blocked.
 int WPStreamerCore::layer_cap_for(const WPCellRecord &p_record) const {
 	if (!p_record.desc.is_valid()) {
 		return WP_ACTIVATED;
@@ -148,6 +166,9 @@ int WPStreamerCore::layer_cap_for(const WPCellRecord &p_record) const {
 	return any_applicable ? cap : WP_ACTIVATED;
 }
 
+// Sphere sources test distance-to-bounds against margin+hysteresis;
+// box sources test their expanded box against the cell bounds
+// (margin = explicit radius, else the partition/setup range passed in).
 bool WPStreamerCore::source_reaches(const WPSourceInfo &p_source, const WPCellRecord &p_record, const WPPartitionInfo &p_partition, double p_hysteresis) {
 	const double margin = p_source.radius > 0.0 ? p_source.radius : p_partition.loading_range;
 	if (p_source.is_box) {
@@ -158,6 +179,17 @@ bool WPStreamerCore::source_reaches(const WPSourceInfo &p_source, const WPCellRe
 	return dist <= margin + p_hysteresis;
 }
 
+// The scheduler heart. Two passes, order matters:
+//  1. Detail pass: hysteresis keeps wanted cells wanted until the
+//     source leaves range by an extra quarter cell, so oscillating
+//     on a boundary cannot flap activation. The best source (priority,
+//     then distance) owns the target; pins override sources (but not
+//     the server/client-only partition filter above them).
+//  2. HLOD mirror pass: uses detail desires/state from pass 1 plus
+//     live detail state. Warm-up: HLOD holds Loaded while covered
+//     detail is ready-and-wanted; it activates in-range otherwise,
+//     including the fly-away takeover tick (worlds run the activate
+//     pass before the deactivate pass, so no neither-frame renders).
 void WPStreamerCore::update_desired(const std::vector<WPSourceInfo> &p_sources, double p_now) {
 	for (WPCellRecord &rec : records) {
 		if (rec.is_hlod) {
@@ -407,6 +439,10 @@ int WPStreamerCore::get_cell_state(const StringName &p_key) const {
 	return records[it->second].state;
 }
 
+// Live-state recheck for the world's deactivate pass: desired
+// snapshots from tick start go stale mid-tick (a detail can finish
+// loading and activate inside poll_loads). True only when EVERY
+// covered detail/lower cell is Activated right now.
 bool WPStreamerCore::is_covered_by_activated_detail(const StringName &p_key) const {
 	const auto it = index_by_key.find(key_str(p_key));
 	if (it == index_by_key.end()) {
@@ -446,6 +482,8 @@ bool WPStreamerCore::is_covered_by_activated_detail(const StringName &p_key) con
 	return any_overlap;
 }
 
+// Geometric coverage list (detail records only) driving per-detail
+// cover-group visibility sync in the world shells.
 std::vector<StringName> WPStreamerCore::covering_detail_keys(const StringName &p_key) const {
 	std::vector<StringName> out;
 	const auto it = index_by_key.find(key_str(p_key));
@@ -520,6 +558,8 @@ std::vector<WPCellRecord *> WPStreamerCore::pending_load_order() {
 	return out;
 }
 
+// Unknown keys are ignored: they can never match a record and
+// would only grow the pin map (world pins are validated elsewhere).
 void WPStreamerCore::pin_cell(const StringName &p_key, bool p_pinned, int p_target) {
 	if (!has_cell(p_key)) {
 		return; // unknown keys never match a record; don't grow the pin map
@@ -531,6 +571,9 @@ void WPStreamerCore::pin_cell(const StringName &p_key, bool p_pinned, int p_targ
 	}
 }
 
+// Returns whether the value changed. Unset layers read as
+// Activated, so a first set to Activated is a no-op (no spurious
+// data_layer_state_changed signal).
 bool WPStreamerCore::set_layer_state(const StringName &p_layer_id, int p_state, int &r_old) {
 	const std::string ks = key_str(p_layer_id);
 	const auto it = layer_states.find(ks);
@@ -544,6 +587,9 @@ int WPStreamerCore::get_layer_state(const StringName &p_layer_id) const {
 	return it == layer_states.end() ? WP_ACTIVATED : it->second;
 }
 
+// Hierarchy-min (FR-18): minimum runtime state along the parent
+// chain. Cycles stop at the first repeat (builder rejects authored
+// cycles; hand registries can still carry them safely).
 int WPStreamerCore::get_layer_effective_state(const StringName &p_layer_id) const {
 	// Hierarchy-min (FR-18): the minimum runtime state along the
 	// parent chain. Cycles (builder-rejected, but hand-made registries
@@ -570,6 +616,8 @@ int WPStreamerCore::get_layer_effective_state(const StringName &p_layer_id) cons
 	return effective;
 }
 
+// Defensive copies: empty ids and self-parents are dropped here
+// even though the registry setter validates (hand-built dicts).
 void WPStreamerCore::set_layer_hierarchy(const Dictionary &p_hierarchy) {
 	layer_parents.clear();
 	const Array keys = p_hierarchy.keys();
@@ -583,6 +631,8 @@ void WPStreamerCore::set_layer_hierarchy(const Dictionary &p_hierarchy) {
 	}
 }
 
+// Filters are stored as ints 0 Both / 1 ClientOnly / 2 ServerOnly;
+// out-of-range values are dropped (treated as Both).
 void WPStreamerCore::set_layer_filters(const Dictionary &p_filters) {
 	layer_filters.clear();
 	const Array keys = p_filters.keys();

@@ -107,6 +107,9 @@ static void walk_nodes_2d(Node *p_root, const std::function<void(Node *)> &p_fn)
 	}
 }
 
+// Snapshot everything activation must restore: typed flags per
+// node id, every descendant's relative path, and wp_guid -> path
+// for stamped content roots (the delta baseline).
 void WorldPartitionCellRoot2D::capture_authored_state() {
 	authored.clear();
 	authored_paths.clear();
@@ -141,6 +144,9 @@ void WorldPartitionCellRoot2D::capture_authored_state() {
 	captured = true;
 }
 
+// Loaded = invisible + process-disabled root, shapes/areas
+// deferred off, navigation off (2D also: every TileMapLayer off,
+// which stops its collision/navigation/rendering in one switch).
 void WorldPartitionCellRoot2D::apply_loaded_state() {
 	if (!captured) {
 		capture_authored_state();
@@ -172,6 +178,9 @@ void WorldPartitionCellRoot2D::apply_loaded_state() {
 	}
 }
 
+// Restores captured authored values exactly (deferred writes
+// for shapes/areas land on the next physics frame). Authored-off
+// content stays off — capture is what makes this safe both ways.
 void WorldPartitionCellRoot2D::apply_activated_state() {
 	if (!captured) {
 		capture_authored_state();
@@ -202,6 +211,8 @@ void WorldPartitionCellRoot2D::apply_activated_state() {
 	set_visible(root_authored_visible);
 }
 
+// Change detection is id-based against the snapshot: spawned =
+// live ids the snapshot never saw; removed = snapshot ids gone.
 bool WorldPartitionCellRoot2D::has_content_changes() {
 	if (!captured) {
 		return false;
@@ -221,6 +232,10 @@ bool WorldPartitionCellRoot2D::has_content_changes() {
 	return false;
 }
 
+// Delta payload: removed_guids (whole stamped actors, their
+// path entries suppressed), removed paths for the rest, and the
+// spawned list with class/has_script/local transform. Sorted
+// output keeps saves deterministic.
 Dictionary WorldPartitionCellRoot2D::harvest_delta() {
 	Dictionary delta;
 	delta["captured"] = true;
@@ -291,6 +306,10 @@ void WorldPartitionCellRoot2D::apply_harvest_removals(const Dictionary &p_delta)
 	apply_delta_impl(p_delta, true);
 }
 
+// GUID removals free whole subtrees first, then path removals,
+// then respawns (skipped when the world's delta_apply owns them).
+// The snapshot is rebuilt excluding removed paths/GUIDs still
+// queued for free, so has_content_changes stays false afterwards.
 void WorldPartitionCellRoot2D::apply_delta_impl(const Dictionary &p_delta, bool p_skip_respawn) {
 	const Array guid_variant = p_delta.get("removed_guids", Array());
 	std::set<String> removed_guid_set;

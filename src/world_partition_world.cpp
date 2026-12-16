@@ -92,6 +92,8 @@ VARIANT_ENUM_CAST(WorldPartitionWorld::Mode);
 VARIANT_ENUM_CAST(WorldPartitionWorld::CellState);
 VARIANT_ENUM_CAST(WorldPartitionWorld::State);
 
+// Live-updates partition infos + logic operator when changed after
+// ready; pre-ready assignments are picked up by setup_runtime.
 void WorldPartitionWorld::set_settings(Ref<WorldPartitionSettings> p_settings) {
 	settings = p_settings;
 	if (runtime_ready) {
@@ -104,6 +106,8 @@ Ref<WorldPartitionSettings> WorldPartitionWorld::get_settings() const {
 	return settings;
 }
 
+// Replacing the registry after ready re-runs setup (old roots are
+// freed in shutdown): registries are immutable snapshots once streaming.
 void WorldPartitionWorld::set_registry(Ref<WorldPartitionRegistry> p_registry) {
 	registry = p_registry;
 	if (runtime_ready) {
@@ -177,6 +181,10 @@ int WorldPartitionWorld::budget_ms_value() const {
 	return max_concurrent();
 }
 
+// Settings win; with no settings, partitions are derived from the
+// registry's cell partitions with default grids (128/256) so
+// hand-built registries still stream. HLOD setup infos resolve the
+// doubling rule here, once, instead of per-tick in the core.
 void WorldPartitionWorld::rebuild_partition_infos() {
 	std::vector<WPPartitionInfo> infos;
 	if (settings.is_valid()) {
@@ -244,6 +252,9 @@ void WorldPartitionWorld::rebuild_partition_infos() {
 	}
 }
 
+// Startup does exactly two synchronous loads (registry, bootstrap
+// scene) — cell loads are always threaded. Schema mismatch refuses
+// to start: streaming garbage is worse than a loud refusal.
 void WorldPartitionWorld::setup_runtime() {
 	if (runtime_ready || setup_failed) {
 		return;
@@ -295,6 +306,9 @@ void WorldPartitionWorld::setup_runtime() {
 	set_process(true);
 }
 
+// Remove + free synchronously (not queue_free): deferred frees may
+// never run at process quit and leak roots at exit. remove_child
+// delivers child exit notifications first, so memdelete is safe.
 void WorldPartitionWorld::shutdown_runtime() {
 	for (const auto &kv : cell_root_ids) {
 		Node *node = Object::cast_to<Node>(ObjectDB::get_instance(static_cast<ObjectID>(kv.second)));
@@ -313,6 +327,9 @@ void WorldPartitionWorld::shutdown_runtime() {
 	setup_failed = false;
 }
 
+// _notification instead of _ready/_process: a script on this node
+// defining _ready/_process would replace the C++ virtual it defines
+// (and GDScript cannot call super on it). See AGENTS.md 5.1.
 void WorldPartitionWorld::_notification(int p_what) {
 	switch (p_what) {
 		case NOTIFICATION_READY: {
@@ -464,6 +481,10 @@ void WorldPartitionWorld::tick(double p_delta) {
 	}
 }
 
+// Starts in score order up to the concurrency cap. Missing scenes
+// emit streaming_error, clear desire and cool down (5 s in
+// load_failed_until) instead of retrying every poll. Loads already
+// in progress for the same path are adopted, not re-requested.
 void WorldPartitionWorld::start_loads() {
 	int loading = 0;
 	for (const WPCellRecord *rec : core.mutable_records()) {
@@ -521,6 +542,11 @@ void WorldPartitionWorld::start_loads() {
 	}
 }
 
+// Non-CellRoot scene roots get wrapped in a fresh CellRoot.
+// Identity (key/partition/level) is stamped from the descriptor
+// when the scene root lacks it. Delta replay happens here: removals
+// always, respawn only without delta_apply (callable owns it).
+// The root instance id is captured BEFORE any user callable runs.
 bool WorldPartitionWorld::try_instantiate(const StringName &p_key, Ref<PackedScene> p_scene) {
 	const uint64_t start_us = Time::get_singleton()->get_ticks_usec();
 	Node *instance = p_scene->instantiate();
@@ -574,6 +600,11 @@ bool WorldPartitionWorld::try_instantiate(const StringName &p_key, Ref<PackedSce
 	return true;
 }
 
+// load_threaded_get is legal only in THREAD_LOAD_LOADED state
+// (harness counters pin violations at 0). Budget rule: the first
+// instantiation of a tick always progresses (a tiny budget must
+// not starve the world); later ones wait in loaded_scenes.
+// Block-on-slow held sources stay Loaded instead of activating.
 void WorldPartitionWorld::poll_loads(double p_budget_end_ms) {
 	const uint64_t budget_end_us = static_cast<uint64_t>(p_budget_end_ms);
 	ResourceLoader *loader = ResourceLoader::get_singleton();
@@ -684,6 +715,12 @@ void WorldPartitionWorld::poll_loads(double p_budget_end_ms) {
 	}
 }
 
+// Runs after activation in the tick (swap order). HLOD cells
+// recheck covered-detail state live so a detail that activated in
+// poll_loads this tick replaces its HLOD in the same tick.
+// Unload requires dwell expiry AND no uncaptured runtime changes:
+// delta_gather auto-captures, otherwise one warning and the cell
+// is held Loaded (FR-33 refusal).
 void WorldPartitionWorld::deactivate_and_maybe_unload(double p_now) {
 	std::vector<StringName> keys;
 	for (const WPCellRecord *rec : core.mutable_records()) {
@@ -759,6 +796,9 @@ void WorldPartitionWorld::deactivate_and_maybe_unload(double p_now) {
 	}
 }
 
+// Edge-triggered: fires once per partition on the
+// incomplete->complete transition. Starts complete so a world that
+// begins complete never emits at startup.
 void WorldPartitionWorld::update_completion() {
 	bool complete = true;
 	std::set<std::string> partitions_seen;
@@ -784,6 +824,10 @@ void WorldPartitionWorld::update_completion() {
 	completion_was_complete = complete;
 }
 
+// Only actual changes return true and emit the signal. Desire is
+// recomputed immediately so hierarchy/operator effects are framed
+// this tick; the cell flips themselves happen in the tick passes
+// (activate/deactivate), never inside this setter.
 bool WorldPartitionWorld::set_data_layer_runtime_state(const StringName &p_layer_id, int p_state) {
 	if (p_state < STATE_UNLOADED || p_state > STATE_ACTIVATED) {
 		UtilityFunctions::push_error("WorldPartitionWorld: data layer state must be 0 (Unloaded), 1 (Loaded) or 2 (Activated), keeping the old value.");
@@ -852,6 +896,10 @@ PackedStringArray WorldPartitionWorld::get_activated_cell_keys() const {
 	return sorted;
 }
 
+// The source argument is a Variant on purpose: a typed Node*
+// bound parameter would dereference freed script references
+// before our code runs (AGENTS 5.3). Resolve by instance id via
+// live_object; freed/wrong-type values refuse loudly once.
 bool WorldPartitionWorld::is_streaming_completed(const Variant &p_source) {
 	if (p_source.get_type() == Variant::NIL) {
 		// All sources: complete when nothing desired is pending.
@@ -884,6 +932,9 @@ bool WorldPartitionWorld::is_streaming_completed(const Variant &p_source) {
 	return desired_satisfied_for(info);
 }
 
+// The stats dictionary is an acceptance contract (AC-8/9):
+// sync_cell_loads/threaded_get_violations must stay 0 and
+// max_concurrent_seen is the cap watermark.
 Dictionary WorldPartitionWorld::get_streaming_stats() const {
 	Dictionary stats;
 	int unloaded = 0;
@@ -997,6 +1048,9 @@ WorldPartitionCellRoot *WorldPartitionWorld::live_root_for(const std::string &p_
 	}
 }
 
+// A block-on-slow source is held while ANY of its desired cells
+// is Unloaded/Loading. streaming_blocked fires once per hold
+// engagement per partition (loading screens show/hide on it).
 void WorldPartitionWorld::compute_held_sources() {
 	{
 		held_source_indices.clear();
@@ -1032,6 +1086,9 @@ void WorldPartitionWorld::compute_held_sources() {
 	}
 }
 
+// Catches Loaded->Activated transitions poll_loads cannot see:
+// target raised after instantiation (source target_state change,
+// layer release). Same block-on-slow gate and budget rule.
 void WorldPartitionWorld::activate_loaded_cells(double p_budget_end_us) {
 	{
 		const uint64_t budget_end_us = static_cast<uint64_t>(p_budget_end_us);
@@ -1084,6 +1141,9 @@ void WorldPartitionWorld::activate_loaded_cells(double p_budget_end_us) {
 	}
 }
 
+// delta_gather replaces the default harvest entirely; a
+// non-Dictionary return stores nothing so the unload refusal
+// stays armed. Clearing the warned-set re-arms the one warning.
 Dictionary WorldPartitionWorld::capture_cell_delta(const StringName &p_key) {
 	{
 		const std::string ks = String(p_key).utf8().get_data();
@@ -1128,6 +1188,9 @@ Variant WorldPartitionWorld::get_cell_delta(const StringName &p_key) const {
 	}
 }
 
+// Stores first, then applies to the live root if present.
+// With delta_apply set, replay is removals-only and the callable
+// owns respawning; without it, bare respawns may warn per node.
 bool WorldPartitionWorld::apply_cell_delta(const StringName &p_key, const Dictionary &p_delta) {
 	{
 		if (!core.has_cell(p_key)) {
@@ -1153,6 +1216,8 @@ bool WorldPartitionWorld::apply_cell_delta(const StringName &p_key, const Dictio
 	}
 }
 
+// Whole-store binary Variant via store_var: sized by changes,
+// not world size. Per-cell files remain the game's choice (FR-32).
 bool WorldPartitionWorld::save_deltas_to_file(const String &p_path) {
 	{
 		Ref<FileAccess> file = FileAccess::open(p_path, FileAccess::WRITE);
@@ -1201,6 +1266,9 @@ bool WorldPartitionWorld::load_deltas_from_file(const String &p_path) {
 	}
 }
 
+// Per-detail cover groups hide exactly while their detail cell
+// is Activated. Runs after activation+deactivation so sampled
+// frames never show both or neither for a sub-region.
 void WorldPartitionWorld::sync_hlod_groups() {
 	{
 		for (const WPCellRecord *rec : core.all_records()) {

@@ -5,6 +5,7 @@ extends RefCounted
 ## headless (editor smoke + GUT).
 
 
+## Builder report -> dock list lines (ERROR first, then WARN).
 static func format_report_lines(report: Dictionary) -> Array[String]:
 	var lines: Array[String] = []
 	for entry in report.get("errors", []):
@@ -16,6 +17,7 @@ static func format_report_lines(report: Dictionary) -> Array[String]:
 	return lines
 
 
+## Markers with empty guid under root, in tree order.
 static func markers_missing_guids(root: Node) -> Array[Node]:
 	var found: Array[Node] = []
 	if root == null:
@@ -31,6 +33,8 @@ static func markers_missing_guids(root: Node) -> Array[Node]:
 	return found
 
 
+## Absolute-ish node path that also works off-tree (editor repair
+## runs in-tree, tests off-tree): ancestor names joined by '/'.
 static func _path_string(node: Node) -> String:
 	if node.is_inside_tree():
 		return String(node.get_path())
@@ -42,6 +46,9 @@ static func _path_string(node: Node) -> String:
 	return "/" + "/".join(parts)
 
 
+## Stamp missing markers with deterministic wp_<sha256(path)[:24]>
+## GUIDs (same scheme family as the builder). Returns the count.
+## Callers in the editor must mark the scene unsaved (dock does).
 static func assign_missing_guids(root: Node) -> int:
 	var assigned := 0
 	for marker in markers_missing_guids(root):
@@ -55,6 +62,7 @@ static func assign_missing_guids(root: Node) -> int:
 	return assigned
 
 
+## cell_<part>_L<lvl>_<x>_<y>_<z>.tscn -> "<part>:L<lvl>:<x>,<y>,<z>".
 static func cell_key_from_filename(filename: String) -> String:
 	# cell_<partition>_L<level>_<x>_<y>_<z>.tscn -> "<partition>:L<level>:<x>,<y>,<z>"
 	var stem := filename.get_basename()
@@ -64,6 +72,7 @@ static func cell_key_from_filename(filename: String) -> String:
 	return "%s:%s:%s,%s,%s" % [parts[1], parts[2], parts[3], parts[4], parts[5]]
 
 
+## Override files in output_dir whose cell key is not in the registry.
 static func stale_override_paths(output_dir: String, registry: WorldPartitionRegistry) -> Array[String]:
 	var stale: Array[String] = []
 	if registry == null or output_dir.is_empty():
@@ -88,6 +97,7 @@ static func stale_override_paths(output_dir: String, registry: WorldPartitionReg
 	return stale
 
 
+## Delete stale overrides; returns the removed res paths.
 static func drop_stale_overrides(output_dir: String, registry: WorldPartitionRegistry) -> Array[String]:
 	var removed: Array[String] = []
 	for path in stale_override_paths(output_dir, registry):

@@ -9,12 +9,14 @@ extends RefCounted
 const PREVIEW_ROOT_NAME := "WPPreviewRoot"
 
 
+## World-plane footprint of a cell AABB: XY for 2D worlds, XZ for 3D.
 static func plane_rect_for_aabb(aabb: AABB, use_xy: bool) -> Rect2:
 	if use_xy:
 		return Rect2(aabb.position.x, aabb.position.y, aabb.size.x, aabb.size.y)
 	return Rect2(aabb.position.x, aabb.position.z, aabb.size.x, aabb.size.z)
 
 
+## Flatten a registry into canvas/preview metas (plane rect per cell).
 static func metas_from_registry(registry: WorldPartitionRegistry, use_xy: bool) -> Array:
 	var metas: Array = []
 	if registry == null:
@@ -30,6 +32,7 @@ static func metas_from_registry(registry: WorldPartitionRegistry, use_xy: bool) 
 	return metas
 
 
+## Metas whose plane rect intersects the region rect, order preserved.
 static func cells_in_rect(metas: Array, rect: Rect2) -> Array:
 	var inside: Array = []
 	for meta in metas:
@@ -39,6 +42,8 @@ static func cells_in_rect(metas: Array, rect: Rect2) -> Array:
 	return inside
 
 
+## The internal-mode preview root under parent, or null. Internal
+## children are included in the search (get_children(true)).
 static func find_preview_root(parent: Node) -> Node:
 	if parent == null:
 		return null
@@ -48,6 +53,7 @@ static func find_preview_root(parent: Node) -> Node:
 	return null
 
 
+## Remove + free the preview root if present. Safe to call anytime.
 static func clear_preview(parent: Node) -> void:
 	var existing := find_preview_root(parent)
 	if existing != null:
@@ -59,6 +65,8 @@ static func clear_preview(parent: Node) -> void:
 ## editor viewport camera's global transform directly. 2D stores
 ## the canvas centre in the transform origin and the canvas zoom
 ## in the basis scale, symmetrically restored.
+## Snapshot the editor camera. 3D: global transform as-is.
+## 2D: canvas centre in origin, canvas zoom in basis scale.
 static func capture_camera(use_xy: bool) -> Transform3D:
 	if use_xy:
 		var vp := EditorInterface.get_editor_viewport_2d()
@@ -78,6 +86,7 @@ static func capture_camera(use_xy: bool) -> Transform3D:
 	return camera.global_transform
 
 
+## Inverse of capture_camera for the same dimension.
 static func restore_camera(use_xy: bool, transform: Transform3D) -> void:
 	if use_xy:
 		var vp := EditorInterface.get_editor_viewport_2d()
@@ -98,6 +107,8 @@ static func restore_camera(use_xy: bool, transform: Transform3D) -> void:
 		camera.global_transform = transform
 
 
+## Save a bookmark resource under dir (created as needed) and
+## return its res:// path, or "" on failure.
 static func save_bookmark(bookmark: WorldPartitionBookmark, dir: String) -> String:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
 	var safe_name := bookmark.resource_name.replace("/", "_").replace("\\", "_")
@@ -107,6 +118,7 @@ static func save_bookmark(bookmark: WorldPartitionBookmark, dir: String) -> Stri
 	return path if ResourceSaver.save(bookmark, path) == OK else ""
 
 
+## All *.tres bookmarks in dir as {name, path, bookmark}, sorted.
 static func load_bookmarks(dir: String) -> Array:
 	var out: Array = []
 	var access := DirAccess.open(dir)
@@ -126,12 +138,16 @@ static func load_bookmarks(dir: String) -> Array:
 	return out
 
 
+## Delete one bookmark file by res:// path. False when absent.
 static func delete_bookmark(path: String) -> bool:
 	if path.is_empty() or not FileAccess.file_exists(path):
 		return false
 	return DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) == OK
 
 
+## (Re)build the preview: clears any old root, installs a fresh
+## internal-mode root, instantiates every intersecting cell scene.
+## enabled_levels filters HLOD setups (empty = all enabled).
 static func build_preview(parent: Node, metas: Array, rect: Rect2, use_xy: bool, enabled_levels: Array = []) -> Node:
 	if parent == null:
 		return null

@@ -6,6 +6,11 @@
 #include <godot_cpp/variant/color.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
 
+// Binding pattern used across the resource classes in this file:
+// bind every accessor first, then ADD_PROPERTY (order matters or
+// ClassDB silently drops the property). Validated setters refuse
+// bad values with one exact error and keep the old value; inspector
+// hints never offer what setters refuse (AGENTS.md 5.2/5.3).
 void WorldPartitionRegionVolume2D::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_region_name", "region_name"), &WorldPartitionRegionVolume2D::set_region_name);
 	ClassDB::bind_method(D_METHOD("get_region_name"), &WorldPartitionRegionVolume2D::get_region_name);
@@ -37,6 +42,8 @@ Vector2 WorldPartitionRegionVolume2D::get_size() const {
 	return size;
 }
 
+// Editor-only visualisation: translucent rect + outline, drawn
+// only when the editor hint is on (never in shipped games).
 void WorldPartitionRegionVolume2D::_draw() {
 	if (!Engine::get_singleton()->is_editor_hint()) {
 		return;

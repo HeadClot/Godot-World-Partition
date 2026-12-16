@@ -4,6 +4,11 @@
 #include <godot_cpp/core/math.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
 
+// Binding pattern used across the resource classes in this file:
+// bind every accessor first, then ADD_PROPERTY (order matters or
+// ClassDB silently drops the property). Validated setters refuse
+// bad values with one exact error and keep the old value; inspector
+// hints never offer what setters refuse (AGENTS.md 5.2/5.3).
 void WorldPartitionPartition::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_partition_name", "name"), &WorldPartitionPartition::set_partition_name);
 	ClassDB::bind_method(D_METHOD("get_partition_name"), &WorldPartitionPartition::get_partition_name);
@@ -192,6 +197,9 @@ bool WorldPartitionPartition::grid_cell_size(int p_level, double &r_size) const 
 	return true;
 }
 
+// Grid math (T1.2): level L cells are cell_size * 2^L; coords are
+// floor((pos-origin)/size) per plane axis. This is the single
+// source of truth the builder assignment and scheduler reuse.
 Vector3i WorldPartitionPartition::cell_coord_for_position(const Vector3 &p_position, int p_level) const {
 	double size = 0.0;
 	if (!grid_cell_size(p_level, size)) {

@@ -27,6 +27,7 @@ func _scale() -> float:
 	return minf((size.x - PADDING * 2.0) / bounds_size.x, (size.y - PADDING * 2.0) / bounds_size.y)
 
 
+## World plane point -> canvas pixels (uniform scale, padded).
 func world_to_canvas(point: Vector2) -> Vector2:
 	var s := _scale()
 	if s <= 0.0:
@@ -34,6 +35,7 @@ func world_to_canvas(point: Vector2) -> Vector2:
 	return Vector2(PADDING, PADDING) + (point - world_bounds.position) * s
 
 
+## Canvas pixels -> world plane point (inverse of world_to_canvas).
 func canvas_to_world(point: Vector2) -> Vector2:
 	var s := _scale()
 	if s <= 0.0:
@@ -51,6 +53,7 @@ func set_cells(metas: Array) -> void:
 	queue_redraw()
 
 
+## Set the region (emits region_changed; dock syncs fields/preview).
 func set_region_rect(rect: Rect2) -> void:
 	region_rect = rect
 	queue_redraw()
@@ -85,6 +88,8 @@ func _draw() -> void:
 		draw_rect(drag_rect, Color(1.0, 0.85, 0.2), false, 1.0)
 
 
+## Drag handling: press anchors, motion tracks, release commits
+## the normalized world rect through set_region_rect.
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:

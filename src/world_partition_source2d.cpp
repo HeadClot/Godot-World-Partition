@@ -196,6 +196,8 @@ bool WorldPartitionSource2D::get_block_on_slow_streaming() const {
 	return block_on_slow_streaming;
 }
 
+// Follow-node sampling: a freed/unresolvable path falls back to
+// this node's own global position (get_node_or_null is silent).
 Vector3 WorldPartitionSource2D::get_source_position() {
 	if (!follow_node_path.is_empty()) {
 		Node *node = get_node_or_null(follow_node_path);
@@ -213,6 +215,9 @@ Vector2 WorldPartitionSource2D::get_source_position_2d() {
 	return Vector2(static_cast<real_t>(pos.x), static_cast<real_t>(pos.y));
 }
 
+// Sphere: explicit radius or the caller's fallback (partition
+// range, applied by the core). Box: half the diagonal, so box
+// sources cover their corners conservatively.
 double WorldPartitionSource2D::get_effective_radius(double p_fallback) const {
 	if (shape_kind == SHAPE_BOX) {
 		const double length = static_cast<double>(box_size.length());

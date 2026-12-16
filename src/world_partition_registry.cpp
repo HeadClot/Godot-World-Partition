@@ -3,6 +3,11 @@
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
 
+// Binding pattern used across the resource classes in this file:
+// bind every accessor first, then ADD_PROPERTY (order matters or
+// ClassDB silently drops the property). Validated setters refuse
+// bad values with one exact error and keep the old value; inspector
+// hints never offer what setters refuse (AGENTS.md 5.2/5.3).
 void WorldPartitionRegistry::_bind_methods() {
 	ClassDB::bind_static_method("WorldPartitionRegistry", D_METHOD("get_current_schema_version"), &WorldPartitionRegistry::get_current_schema_version);
 	ClassDB::bind_method(D_METHOD("set_schema_version", "schema_version"), &WorldPartitionRegistry::set_schema_version);
@@ -33,6 +38,9 @@ void WorldPartitionRegistry::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "build_hash"), "set_build_hash", "get_build_hash");
 }
 
+// Schema 1 since Phase 1; Phase 2/3 added optional fields only
+// (layer_hierarchy, layer_filters, CellDesc HLOD fields), so old
+// registries still load. Bump only when a field's meaning changes.
 int WorldPartitionRegistry::get_current_schema_version() {
 	return 1;
 }

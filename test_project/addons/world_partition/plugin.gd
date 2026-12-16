@@ -190,6 +190,9 @@ func _find_world(root: Node) -> Node:
 	return null
 
 
+## Rebuild dock state from the edited scene: find the world, load
+## its registry (property -> registry_path -> sibling file), feed
+## the canvas + HLOD toggles, restore the persisted region.
 func _refresh_world_info() -> void:
 	var edited_root := EditorInterface.get_edited_scene_root()
 	if edited_root == null:
@@ -278,6 +281,8 @@ func _on_rect_edits_submitted(_text: String) -> void:
 	_canvas.set_region_rect(rect)
 
 
+## (Re)build or clear the internal-mode preview root for the
+## current rect + HLOD toggles, and persist the rect.
 func _apply_preview() -> void:
 	var edited_root := EditorInterface.get_edited_scene_root()
 	if edited_root == null:
@@ -357,6 +362,7 @@ func _refresh_bookmark_list() -> void:
 		_bookmark_list.set_item_metadata(index, String(entry["path"]))
 
 
+## Capture rect + camera + enabled HLOD levels as a .tres bookmark.
 func _capture_bookmark_pressed() -> void:
 	var bookmark_name := _bookmark_name.text.strip_edges()
 	if bookmark_name.is_empty():
@@ -387,6 +393,8 @@ func _selected_bookmark() -> WorldPartitionBookmark:
 	return ResourceLoader.load(path, "WorldPartitionBookmark", ResourceLoader.CACHE_MODE_REPLACE) as WorldPartitionBookmark
 
 
+## Apply the selected bookmark: canvas rect, HLOD toggles,
+## editor camera, then preview if enabled.
 func _restore_selected_bookmark() -> void:
 	var bookmark := _selected_bookmark()
 	if bookmark == null:
@@ -415,6 +423,8 @@ func _persist_path() -> String:
 	return EditorInterface.get_editor_paths().get_config_dir().path_join("world_partition_region.cfg")
 
 
+## Persist rect + owning scene path in the editor config dir so
+## the region survives editor restarts (per-scene match on load).
 func _save_persisted_region() -> void:
 	var edited_root := EditorInterface.get_edited_scene_root()
 	if edited_root == null:
@@ -437,6 +447,8 @@ func _load_persisted_region(scene_path: String) -> Rect2:
 	return cfg.get_value("region", "rect", Rect2()) as Rect2
 
 
+## Safe-subset repair (ADR-6): stamp missing GUIDs on the edited
+## scene and mark it unsaved — never save silently on the user's behalf.
 func _on_repair_guids_pressed() -> void:
 	var edited_root := EditorInterface.get_edited_scene_root()
 	if edited_root == null:
@@ -451,6 +463,8 @@ func _on_repair_guids_pressed() -> void:
 	_stats_label.text = "Repair GUIDs: assigned %d GUID(s); save the scene (Ctrl+S) to persist." % assigned
 
 
+## Delete override files whose cell no longer exists in the
+## current registry (stale after cells moved/deleted).
 func _on_drop_stale_overrides_pressed() -> void:
 	if _current_registry == null:
 		_stats_label.text = "Drop stale overrides: no registry loaded for the edited scene."
