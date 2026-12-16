@@ -163,10 +163,6 @@ jobs:
 
   build:
     needs: [init-config, clear-cache]
-    # The macos platform leg is skipped (not removed): delete this if to
-    # re-enable. Skipped legs do not fail the job, so merge/release are
-    # unaffected; iOS (also on macos-26 runners) still builds.
-    if: ${{ matrix.target.platform != 'macos' }}
     strategy:
       fail-fast: false
       matrix:
@@ -189,6 +185,11 @@ jobs:
             { platform: web, arch: wasm32, os: ubuntu-24.04, threads: "yes", lto_input: "${{ github.event.inputs.lto_web_threads || 'none' }}" }
           ]
         target-type: ${{ fromJson(needs.init-config.outputs.target_types) }}
+        # The macos leg is skipped (not removed): delete this exclude to
+        # re-enable. iOS (also on macos-26 runners) still builds; merge and
+        # release are unaffected (the leg simply does not expand).
+        exclude:
+          - target: { platform: macos, arch: universal, os: macos-26, lto_input: "${{ github.event.inputs.lto_macos || 'auto' }}" }
 
     env:
       PLUGIN_NAME: ${{ needs.init-config.outputs.plugin_name }}

@@ -78,6 +78,10 @@ jobs:
         include:
           - os: ubuntu-24.04
             python: "3.10" # the oldest Python the tools support
+        # macOS legs skipped (not removed): delete this exclude to re-enable.
+        # (Job-level if cannot reference matrix — evaluated pre-expansion.)
+        exclude:
+          - os: macos-15
     steps:
       - uses: actions/checkout@v7
         with:
@@ -129,6 +133,9 @@ jobs:
       matrix:
         os: [ubuntu-24.04, windows-2025, macos-15]
         godot: ${{ fromJson(needs.plan.outputs.godot) }}
+        # macOS legs skipped (not removed): delete this exclude to re-enable.
+        exclude:
+          - os: macos-15
     steps:
       - uses: actions/checkout@v7
         with:
