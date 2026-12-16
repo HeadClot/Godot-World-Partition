@@ -10,6 +10,7 @@
 #include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/file_access.hpp>
 #include <godot_cpp/classes/node.hpp>
+#include <godot_cpp/classes/os.hpp>
 #include <godot_cpp/classes/resource_loader.hpp>
 #include <godot_cpp/classes/time.hpp>
 #include <godot_cpp/core/class_db.hpp>
@@ -323,16 +324,38 @@ void WorldPartitionWorld2D::shutdown_runtime() {
 	}
 	cell_root_ids.clear();
 	loaded_scenes.clear();
-	// Drain completed threaded loads we abandoned (desire dropped
-	// while Loading): fetching a LOADED result releases the loader's
+	// Drain threaded loads we abandoned (desire dropped while
+	// Loading): fetching a terminal result releases the loader's
 	// limbo hold instead of leaking the resource at process exit
-	// (observed as soak-suite exit leaks on slower CI runners).
+	// (observed as suite exit leaks on slower CI runners). Loads
+	// still in progress at shutdown settle after any status
+	// snapshot, so poll briefly for them first (bounded: a stuck
+	// loader must not hang exit).
 	if (registry.is_valid()) {
 		ResourceLoader *loader = ResourceLoader::get_singleton();
 		const TypedArray<WorldPartitionCellDesc> cells = registry->get_cells();
+		int waited_ms = 0;
+		bool pending = true;
+		while (pending && waited_ms < 2000) {
+			pending = false;
+			for (int i = 0; i < cells.size() && !pending; i++) {
+				Ref<WorldPartitionCellDesc> desc = cells[i];
+				if (desc.is_valid() && !desc->get_scene_path().is_empty() && loader->load_threaded_get_status(desc->get_scene_path()) == ResourceLoader::THREAD_LOAD_IN_PROGRESS) {
+					pending = true;
+				}
+			}
+			if (pending) {
+				OS::get_singleton()->delay_usec(1000);
+				waited_ms++;
+			}
+		}
 		for (int i = 0; i < cells.size(); i++) {
 			Ref<WorldPartitionCellDesc> desc = cells[i];
-			if (desc.is_valid() && !desc->get_scene_path().is_empty() && loader->load_threaded_get_status(desc->get_scene_path()) == ResourceLoader::THREAD_LOAD_LOADED) {
+			if (!desc.is_valid() || desc->get_scene_path().is_empty()) {
+				continue;
+			}
+			const ResourceLoader::ThreadLoadStatus status = loader->load_threaded_get_status(desc->get_scene_path());
+			if (status == ResourceLoader::THREAD_LOAD_LOADED || status == ResourceLoader::THREAD_LOAD_FAILED || status == ResourceLoader::THREAD_LOAD_INVALID_RESOURCE) {
 				loader->load_threaded_get(desc->get_scene_path());
 			}
 		}
