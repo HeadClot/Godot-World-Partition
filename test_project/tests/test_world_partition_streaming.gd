@@ -159,10 +159,13 @@ func test_ac10_teleport_staging_then_origin_unloads() -> void:
 	assert_true(await _wait_for(world, &"Main:L0:2,0,0", WorldPartitionWorld.CELL_ACTIVATED), "destination activated by staging source")
 	# Completion covers the staging source's whole desired set, whose
 	# other cells may still be activating on threaded loads; wait for
-	# the predicate itself (wall clock, like _wait_for).
-	var gate_deadline := Time.get_ticks_msec() + 30000
-	while not world.is_streaming_completed(staging) and Time.get_ticks_msec() < gate_deadline:
+	# the predicate itself. Frame budget first (ticks are frame-driven;
+	# wall time alone starves under parallel CI load), wall as cap.
+	var gate_deadline := Time.get_ticks_msec() + 120000
+	var gate_frames := 0
+	while not world.is_streaming_completed(staging) and gate_frames < 1800 and Time.get_ticks_msec() < gate_deadline:
 		await idle(1)
+		gate_frames += 1
 	assert_true(world.is_streaming_completed(staging), "streaming completed gate opens")
 	# Teleport: move the player source, disable the staging source,
 	# origin cells must unload after the dwell.
@@ -214,9 +217,11 @@ func test_ac14_all_signals_typed_payloads() -> void:
 	# Completion on a clean world depends only on the good cell. (The
 	# missing-scene case lives in its own test below; sharing one world
 	# made completion race the error path on loaded runners.)
-	var completed_deadline := Time.get_ticks_msec() + 30000
-	while not completed.has(&"Main") and Time.get_ticks_msec() < completed_deadline:
+	var completed_deadline := Time.get_ticks_msec() + 120000
+	var completed_frames := 0
+	while not completed.has(&"Main") and completed_frames < 1800 and Time.get_ticks_msec() < completed_deadline:
 		await idle(1)
+		completed_frames += 1
 	assert_true(completed.has(&"Main"), "all_sources_completed(partition) fired: %s" % str(completed))
 	source.global_position = Vector3(-900, 0, 64)
 	assert_true(await _wait_for(world, &"Main:L0:0,0,0", WorldPartitionWorld.CELL_UNLOADED))
@@ -236,9 +241,11 @@ func test_ac14_missing_cell_scene_surfaces_streaming_error() -> void:
 	# Pinned desire forces a load attempt; the missing scene surfaces
 	# as streaming_error (desire cleared + cooldown), not a sync crash.
 	world.pin_cell(&"Main:L0:5,0,0", true)
-	var error_deadline := Time.get_ticks_msec() + 30000
-	while errors_seen.is_empty() and Time.get_ticks_msec() < error_deadline:
+	var error_deadline := Time.get_ticks_msec() + 120000
+	var error_frames := 0
+	while errors_seen.is_empty() and error_frames < 1800 and Time.get_ticks_msec() < error_deadline:
 		await idle(1)
+		error_frames += 1
 	assert_eq(errors_seen.size(), 1, "one streaming_error for the missing cell: %s" % str(errors_seen))
 	assert_eq(errors_seen[0][0], &"Main:L0:5,0,0")
 	assert_true(String(errors_seen[0][1]).contains("missing"), "error text names the problem")
