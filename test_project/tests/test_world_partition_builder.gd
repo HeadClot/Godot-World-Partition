@@ -470,6 +470,124 @@ func test_ac7_instancing_transformer_preserves_transforms() -> void:
 	cell.free()
 
 
+func test_ac7_2d_instancing_transformer_preserves_transforms() -> void:
+	var settings := _settings_2d()
+	var root := Node2D.new()
+	root.name = "Authoring2D"
+	var marker := WorldPartitionMarker2D.new()
+	marker.position = Vector2(512, 512)
+	marker.guid = &"wp_2d_props"
+	var content := Node2D.new()
+	content.name = "Content"
+	var img := Image.create(16, 16, false, Image.FORMAT_RGBA8)
+	img.fill(Color(1, 0, 0))
+	var tex := ImageTexture.create_from_image(img)
+	var expected: Array[Vector2] = []
+	var pink_origin := Vector2.ZERO
+	var flip_origin := Vector2.ZERO
+	for i in 60:
+		var spr := Sprite2D.new()
+		spr.name = "Prop_%d" % i
+		spr.texture = tex
+		var local := Vector2((i % 10) * 32, (i / 10) * 32)
+		spr.position = local
+		# 16px texture, centred by default: quad origin is local - (8, 8).
+		var expected_origin := local - Vector2(8, 8)
+		if i == 0:
+			spr.modulate = Color(1.0, 0.25, 0.5, 1.0)
+			pink_origin = Vector2(512, 512) + expected_origin
+		elif i == 1:
+			spr.flip_h = true
+			# Flipping mirrors the texture inside the same quad: the
+			# instance origin (texture pixel 0) lands on the quad's
+			# right edge, so origin = local + (8, -8) with basis x = -1.
+			expected_origin = local + Vector2(8, -8)
+			flip_origin = Vector2(512, 512) + expected_origin
+		elif i == 2:
+			spr.centered = false
+			expected_origin = local
+		content.add_child(spr)
+		expected.append(Vector2(512, 512) + expected_origin)
+	var scripted := Sprite2D.new()
+	scripted.name = "ScriptedProp"
+	scripted.texture = tex
+	var spr_script := GDScript.new()
+	spr_script.source_code = "extends Sprite2D\n"
+	assert_eq(spr_script.reload(), OK)
+	scripted.set_script(spr_script)
+	content.add_child(scripted)
+	var body := StaticBody2D.new()
+	body.name = "SolidProp"
+	var shape := CollisionShape2D.new()
+	var rect_shape := RectangleShape2D.new()
+	rect_shape.size = Vector2(32, 32)
+	shape.shape = rect_shape
+	body.add_child(shape)
+	var body_sprite := Sprite2D.new()
+	body_sprite.texture = tex
+	body.add_child(body_sprite)
+	content.add_child(body)
+	marker.add_child(content)
+	root.add_child(marker)
+	_pack_to(root, "user://wp_authoring_transform2d.tscn")
+	root.free()
+	var plain := _build("user://wp_authoring_transform2d.tscn", "user://wp_transform2d_plain", settings, {"force_rebuild": true})
+	assert_true(plain["ok"], "%s" % _errors_text(plain))
+	var instanced := _build("user://wp_authoring_transform2d.tscn", "user://wp_transform2d_inst", settings, {"force_rebuild": true, "transformers": PackedStringArray(["instancing"])})
+	assert_true(instanced["ok"], "%s" % _errors_text(instanced))
+	assert_true(str(instanced["warnings"]).contains("W4"), "exclusions reported: %s" % str(instanced["warnings"]))
+	var plain_registry: WorldPartitionRegistry = ResourceLoader.load(plain["registry_path"], "WorldPartitionRegistry", ResourceLoader.CACHE_MODE_REPLACE)
+	var inst_registry: WorldPartitionRegistry = ResourceLoader.load(instanced["registry_path"], "WorldPartitionRegistry", ResourceLoader.CACHE_MODE_REPLACE)
+	var plain_inst: Node = (ResourceLoader.load(plain_registry.cells[0].scene_path, "PackedScene", ResourceLoader.CACHE_MODE_REPLACE) as PackedScene).instantiate()
+	var plain_count := _count_nodes(plain_inst)
+	plain_inst.free()
+	var cell: Node = (ResourceLoader.load(inst_registry.cells[0].scene_path, "PackedScene", ResourceLoader.CACHE_MODE_REPLACE) as PackedScene).instantiate()
+	var inst_count := _count_nodes(cell)
+	assert_true(inst_count < plain_count * 0.2, "node count drops >=80%%: plain=%d instanced=%d" % [plain_count, inst_count])
+	var sprites := _find_all(cell, "Sprite2D")
+	assert_eq(sprites.size(), 2, "only the scripted and collision sprites remain as nodes")
+	var multimeshes := _find_all(cell, "MultiMeshInstance2D")
+	assert_eq(multimeshes.size(), 1, "one instanced group for the shared texture")
+	if multimeshes.is_empty():
+		cell.free()
+		return
+	var mm: MultiMesh = multimeshes[0].multimesh
+	assert_eq(mm.instance_count, 60)
+	# 12 floats per instance (8 transform + 4 trailing color; one prop
+	# is tinted). Layout probed: [x.x, y.x, 0, ox, x.y, y.y, 0, oy, r,
+	# g, b, a]. Headless readbacks are identity; the CPU buffer is the
+	# packed truth (AC-7 3D pattern).
+	var buffer := mm.get_buffer()
+	assert_eq(buffer.size(), 60 * 12, "buffer carries every transform and color")
+	var got: Array[Vector2] = []
+	for i in mm.instance_count:
+		var base := i * 12
+		got.append(Vector2(buffer[base + 3], buffer[base + 7]))
+	var sorted_got: Array[Vector2] = []
+	sorted_got.append_array(got)
+	var sort_by_xy := func(a: Vector2, b: Vector2) -> bool: return a.x < b.x or (a.x == b.x and a.y < b.y)
+	expected.sort_custom(sort_by_xy)
+	sorted_got.sort_custom(sort_by_xy)
+	for i in 60:
+		assert_true(sorted_got[i].is_equal_approx(expected[i]), "transform %d preserved: %s vs %s" % [i, str(sorted_got[i]), str(expected[i])])
+	var pink_idx := -1
+	var flip_idx := -1
+	for i in mm.instance_count:
+		if got[i].distance_to(pink_origin) < 0.01:
+			pink_idx = i
+		if got[i].distance_to(flip_origin) < 0.01:
+			flip_idx = i
+	assert_true(pink_idx >= 0, "tinted prop origin found in buffer")
+	assert_true(flip_idx >= 0, "flipped prop origin found in buffer")
+	if pink_idx >= 0:
+		var pbase := pink_idx * 12
+		assert_true(is_equal_approx(buffer[pbase + 8], 1.0) and is_equal_approx(buffer[pbase + 9], 0.25) and is_equal_approx(buffer[pbase + 10], 0.5) and is_equal_approx(buffer[pbase + 11], 1.0), "tinted prop color trails its transform")
+	if flip_idx >= 0:
+		var fbase := flip_idx * 12
+		assert_true(is_equal_approx(buffer[fbase + 0], -1.0) and is_equal_approx(buffer[fbase + 1], 0.0) and is_equal_approx(buffer[fbase + 4], 0.0) and is_equal_approx(buffer[fbase + 5], 1.0), "flipped prop basis x mirrored")
+	cell.free()
+
+
 func _settings_with_hlod(layer: WorldPartitionHLODLayer) -> WorldPartitionSettings:
 	var settings := _settings_3d()
 	var part: WorldPartitionPartition = settings.partitions[0]
@@ -533,6 +651,96 @@ func test_builder_generates_instancing_hlod_cells() -> void:
 	for mmi_node in mms:
 		total_instances += mmi_node.multimesh.instance_count
 	assert_eq(total_instances, 12, "5 props + 1 ground mesh from each of the 2 actors")
+	hlod_inst.free()
+
+
+func test_builder_generates_2d_instancing_hlod_cells() -> void:
+	var layer := WorldPartitionHLODLayer.new()
+	layer.id = &"PropsInst2D"
+	layer.type = WorldPartitionHLODLayer.TYPE_INSTANCING
+	layer.min_extent_filter = 20.0
+	var settings := _settings_2d()
+	var part: WorldPartitionPartition = settings.partitions[0]
+	var setup := WorldPartitionHLODSetup.new()
+	setup.name = &"HLOD0"
+	var layers: Array[WorldPartitionHLODLayer] = [layer]
+	setup.layers = layers
+	var setups: Array[WorldPartitionHLODSetup] = [setup]
+	part.hlod_setups = setups
+	var root := Node2D.new()
+	root.name = "Authoring2D"
+	var img := Image.create(16, 16, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 1, 0))
+	var tex := ImageTexture.create_from_image(img)
+	for gx in [0, 1]:
+		var marker := WorldPartitionMarker2D.new()
+		marker.position = Vector2(gx * 1024 + 512, 512)
+		marker.guid = &"wp_hlod2d_%d" % gx
+		marker.hlod_layer = layer
+		var content := Node2D.new()
+		content.name = "Content"
+		for p in 5:
+			var spr := Sprite2D.new()
+			spr.name = "Prop_%d" % p
+			spr.texture = tex
+			spr.scale = Vector2(2, 2)
+			spr.position = Vector2(p * 40 - 80, 20)
+			content.add_child(spr)
+		if gx == 0:
+			# Below the layer's min-extent filter (16px < 20): excluded.
+			var tiny := Sprite2D.new()
+			tiny.name = "Tiny"
+			tiny.texture = tex
+			tiny.position = Vector2(0, 100)
+			content.add_child(tiny)
+		marker.add_child(content)
+		root.add_child(marker)
+	_pack_to(root, "user://wp_authoring_hlod2d.tscn")
+	root.free()
+	var report := _build("user://wp_authoring_hlod2d.tscn", "user://wp_builder_hlod2d", settings, {"force_rebuild": true})
+	assert_true(report["ok"], "%s" % _errors_text(report))
+	assert_eq(report["hlod_cells"], 1, "both detail cells fall in one 2048px HLOD cell")
+	var registry: WorldPartitionRegistry = ResourceLoader.load(report["registry_path"], "WorldPartitionRegistry", ResourceLoader.CACHE_MODE_REPLACE)
+	var hlod_descs: Array = []
+	var detail_descs: Array = []
+	for desc in registry.cells:
+		(detail_descs if not desc.is_hlod else hlod_descs).append(desc)
+	assert_eq(detail_descs.size(), 2)
+	assert_eq(hlod_descs.size(), 1)
+	if hlod_descs.is_empty():
+		return
+	var hlod_desc: WorldPartitionCellDesc = hlod_descs[0]
+	assert_eq(hlod_desc.key, &"Main:HLOD0:0,0,0")
+	assert_eq(hlod_desc.hlod_setup_index, 0)
+	assert_eq(hlod_desc.loading_range, 4096.0)
+	for desc in detail_descs:
+		assert_eq(desc.hlod_scene_paths.size(), 1)
+		assert_eq(desc.hlod_scene_paths[0], hlod_desc.scene_path, "detail points at its HLOD scene")
+	var hlod_scene: PackedScene = ResourceLoader.load(hlod_desc.scene_path, "PackedScene", ResourceLoader.CACHE_MODE_REPLACE)
+	var hlod_inst: Node = hlod_scene.instantiate()
+	assert_true(hlod_inst is WorldPartitionCellRoot2D, "2D HLOD root type")
+	var cover0: Node = hlod_inst.get_node_or_null("Cover_Main_L0_0_0_0")
+	var cover1: Node = hlod_inst.get_node_or_null("Cover_Main_L0_1_0_0")
+	assert_true(cover0 != null, "per-detail cover group for cell 0")
+	assert_true(cover1 != null, "per-detail cover group for cell 1")
+	var mms := _find_all(hlod_inst, "MultiMeshInstance2D")
+	# One texture group per covering detail cell.
+	assert_eq(mms.size(), 2)
+	var total_instances := 0
+	for mmi_node in mms:
+		total_instances += mmi_node.multimesh.instance_count
+	assert_eq(total_instances, 10, "5 props from each of the 2 actors (tiny filtered out)")
+	# World-space buffer origins (8 floats/instance, no tint):
+	# marker0 prop0 centre (432, 532), draw shift (-8,-8) scaled x2.
+	if cover0 != null:
+		var found_origin := false
+		for node in _find_all(cover0, "MultiMeshInstance2D"):
+			var buf: PackedFloat32Array = node.multimesh.get_buffer()
+			for i in node.multimesh.instance_count:
+				var base: int = i * 8
+				if Vector2(buf[base + 3], buf[base + 7]).distance_to(Vector2(416, 516)) < 0.01:
+					found_origin = true
+		assert_true(found_origin, "prop0 world transform preserved in cover group buffer")
 	hlod_inst.free()
 
 

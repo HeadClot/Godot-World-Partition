@@ -68,7 +68,8 @@ lists added/removed GUIDs so churn is visible in diffs.
 Useful options (`build_cells` Dictionary): `settings`, `report_only`,
 `force_rebuild`, `fail_on_warning`, `assign_missing_guids`,
 `max_cell_nodes` (W3 threshold), `transformers` (`["instancing"]` for the
-ISM cell transformer), `visibility_auto_range` (metres for the T3.6 pairing
+ISM cell transformer — 3D mesh groups, 2D sprite groups by texture),
+`visibility_auto_range` (metres for the T3.6 pairing
 helper), `layer_instances` (initial data-layer states).
 
 **Overrides (FR-9):** to hand-edit one generated cell, copy it (or author a
@@ -157,9 +158,10 @@ markers via `hlod_layer`; `include_in_hlod = false` excludes an actor.
 
 Generation: instancing layers collect eligible mesh instances per covered
 detail cell (script/collision subtrees excluded) into spatially-partitioned
-`MultiMeshInstance3D` groups; custom layers instance the proxy scene at each
-covered actor's anchor. 2D generation is custom-proxy only. HLOD cells never
-collide in v1.
+`MultiMeshInstance3D` groups — in 2D, eligible sprites into
+`MultiMeshInstance2D` groups by texture, with the same exclusions and
+`min_extent_filter`; custom layers instance the proxy scene at each covered
+actor's anchor. HLOD cells never collide in v1.
 
 The scheduler mirror keeps HLOD cells warm (Loaded) while covered detail is
 ready, activates them when no covered detail is ready and a source is in

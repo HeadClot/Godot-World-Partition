@@ -150,9 +150,11 @@ authoring `PackedScene`, instantiates off-tree, and works on that copy.
    Bootstrap (unmarked content + `spatially_loaded=false` markers) packs the
    same way. Region volumes are stripped everywhere.
 6. **HLOD generation** — per setup: eligible actors (spatially loaded,
-   `include_in_hlod`, matching layer id) contribute mesh instances
-   (instancing type, grouped by mesh+material, spatially partitioned per
-   HLOD cell, `min_extent_filter` applied) or proxy instances (custom type).
+   `include_in_hlod`, matching layer id) contribute instances (instancing
+   type: 3D mesh instances grouped by mesh+material, 2D eligible sprites
+   grouped by texture; spatially partitioned per HLOD cell with per-detail
+   `Cover_<detail>` subgroups, `min_extent_filter` applied) or proxy
+   instances (custom type).
    HLOD scenes land in `hlod/`, descriptors join the registry with
    `is_hlod`/setup index/range, and detail descriptors get per-setup
    `hlod_scene_paths`.
@@ -167,10 +169,15 @@ authoring `PackedScene`, instantiates off-tree, and works on that copy.
    content roots (no script, collision, signals, or GUID stamps anywhere in
    the subtree; never descend into a disqualified subtree) collapse into
    per-(mesh, material) `WPInstanced_*` MultiMesh nodes with transforms
-   preserved exactly. MultiMesh data is written through both
-   `set_instance_transform` and a manual `set_buffer` (probed layout):
-   headless dummy RenderingServer drops the former, and generated scenes
-   must round-trip when built by the headless CLI.
+   preserved exactly. The 2D twin groups eligible `Sprite2D`s by texture
+   into `MultiMeshInstance2D` nodes: flips fold into the basis, centring
+   and offsets into the origin, the sprite's own modulate into a trailing
+   per-instance color; framed/region-cropped sprites, explicit texture
+   filters and tinted ancestor chains stay as nodes. MultiMesh data is
+   written through both the instance setters and a manual `set_buffer`
+   (probed layouts, 12 floats/3D instance, 8+4/2D): headless dummy
+   RenderingServer drops the former, and generated scenes must round-trip
+   when built by the headless CLI.
 
 ## Registry format
 

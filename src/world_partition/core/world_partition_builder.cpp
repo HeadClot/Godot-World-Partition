@@ -16,9 +16,11 @@
 
 #include <godot_cpp/classes/base_material3d.hpp>
 #include <godot_cpp/classes/box_shape3d.hpp>
+#include <godot_cpp/classes/canvas_item.hpp>
 #include <godot_cpp/classes/capsule_shape2d.hpp>
 #include <godot_cpp/classes/capsule_shape3d.hpp>
 #include <godot_cpp/classes/circle_shape2d.hpp>
+#include <godot_cpp/classes/collision_object2d.hpp>
 #include <godot_cpp/classes/collision_object3d.hpp>
 #include <godot_cpp/classes/collision_shape2d.hpp>
 #include <godot_cpp/classes/collision_shape3d.hpp>
@@ -28,6 +30,7 @@
 #include <godot_cpp/classes/hashing_context.hpp>
 #include <godot_cpp/classes/mesh_instance3d.hpp>
 #include <godot_cpp/classes/multi_mesh.hpp>
+#include <godot_cpp/classes/multi_mesh_instance2d.hpp>
 #include <godot_cpp/classes/multi_mesh_instance3d.hpp>
 #include <godot_cpp/classes/navigation_region2d.hpp>
 #include <godot_cpp/classes/packed_scene.hpp>
@@ -38,6 +41,7 @@
 #include <godot_cpp/classes/resource_saver.hpp>
 #include <godot_cpp/classes/sphere_shape3d.hpp>
 #include <godot_cpp/classes/sprite2d.hpp>
+#include <godot_cpp/classes/texture2d.hpp>
 #include <godot_cpp/classes/tile_map_layer.hpp>
 #include <godot_cpp/classes/visual_instance3d.hpp>
 #include <godot_cpp/core/class_db.hpp>
@@ -815,6 +819,331 @@ int apply_instancing_transformer(Node *p_cell_root, const String &p_cell_key, Ct
 	return excluded;
 }
 
+// ---- 2D ISM cell transformer (FR-10 2D depth) ----
+// Mirrors the 3D transformer: maximal eligible subtrees below content
+// roots collapse into WPInstanced_* MultiMeshInstance2D nodes grouped
+// by texture. Transforms and colors are collected BEFORE any removal
+// so offsets stay exact. Buffer layout probed (2D depth spike):
+// 8 floats per instance [x.x, y.x, 0, origin.x, x.y, y.y, 0,
+// origin.y], plus a trailing RGBA quadruple when any instance in the
+// group is tinted. set_buffer (not the instance setters) carries the
+// data so packed scenes round-trip from headless builds.
+struct SpriteGroup {
+	Ref<Texture2D> texture;
+	std::vector<Transform2D> transforms;
+	std::vector<Color> colors;
+	bool any_color = false;
+};
+
+bool color_is_white(const Color &p_color) {
+	return p_color.r == 1.0 && p_color.g == 1.0 && p_color.b == 1.0 && p_color.a == 1.0;
+}
+
+// Per-sprite representability in a MultiMeshInstance2D: the node draws
+// one whole texture, so frame/region cropping, explicit texture
+// filtering, invisibility and non-white ancestor modulate (which
+// would not survive reparenting under the cell root) are all
+// ineligible. The sprite's own modulate folds into the per-instance
+// color instead. p_cell_root bounds the ancestor walk (exclusive).
+bool sprite_eligible_for_instancing(Sprite2D *p_sprite, Node *p_cell_root) {
+	Ref<Texture2D> texture = p_sprite->get_texture();
+	if (!texture.is_valid()) {
+		return false;
+	}
+	if (p_sprite->get_hframes() != 1 || p_sprite->get_vframes() != 1) {
+		return false;
+	}
+	if (p_sprite->get_frame() != 0 || p_sprite->get_frame_coords() != Vector2i(0, 0)) {
+		return false;
+	}
+	if (p_sprite->is_region_enabled()) {
+		// Only a full-texture region is representable (whole texture
+		// is drawn per instance; there is no per-instance rect).
+		const Vector2 size = texture->get_size();
+		if (!p_sprite->get_region_rect().is_equal_approx(Rect2(0.0, 0.0, size.x, size.y))) {
+			return false;
+		}
+	}
+	for (Node *cur = p_sprite; cur != nullptr && cur != p_cell_root; cur = cur->get_parent()) {
+		CanvasItem *item = Object::cast_to<CanvasItem>(cur);
+		if (item == nullptr) {
+			continue;
+		}
+		if (!item->is_visible()) {
+			return false;
+		}
+		if (item->get_texture_filter() != CanvasItem::TEXTURE_FILTER_PARENT_NODE) {
+			return false;
+		}
+		if (item->get_texture_repeat() != CanvasItem::TEXTURE_REPEAT_PARENT_NODE) {
+			return false;
+		}
+		if (cur != p_sprite && (!color_is_white(item->get_modulate()) || !color_is_white(item->get_self_modulate()))) {
+			return false;
+		}
+	}
+	return true;
+}
+
+bool subtree_has_sprite(Node *p_node) {
+	bool found = false;
+	walk_all(p_node, [&](Node *node) {
+		if (Sprite2D *sprite = Object::cast_to<Sprite2D>(node)) {
+			if (sprite->get_texture().is_valid()) {
+				found = true;
+			}
+		}
+	});
+	return found;
+}
+
+// Whole-subtree disqualification, the 2D twin of the 3D predicate:
+// script, collision, live signal connections or a wp_guid stamp
+// anywhere inside excludes the root AND blocks descent.
+bool subtree_disqualified_for_instancing_2d(Node *p_node) {
+	bool bad = false;
+	walk_all(p_node, [&](Node *node) {
+		if (node->get_script().get_type() != Variant::NIL) {
+			bad = true;
+		}
+		if (Object::cast_to<CollisionObject2D>(node) != nullptr) {
+			bad = true;
+		}
+		if (node->has_meta("wp_guid")) {
+			bad = true;
+		}
+		const TypedArray<Dictionary> sigs = node->get_signal_list();
+		for (int s = 0; s < sigs.size() && !bad; s++) {
+			const Dictionary sig_dict = sigs[s];
+			const StringName signal_name = sig_dict.get("name", StringName(""));
+			if (!signal_name.is_empty() && !node->get_signal_connection_list(signal_name).is_empty()) {
+				bad = true;
+			}
+		}
+	});
+	return bad;
+}
+
+// Eligible only when nothing disqualifies AND every textured sprite
+// inside is representable (an ineligible sprite would be destroyed
+// with its subtree, so it must block eligibility and be descended
+// into individually instead).
+bool subtree_eligible_for_instancing_2d(Node *p_node, Node *p_cell_root) {
+	bool ok = true;
+	bool has_sprite = false;
+	walk_all(p_node, [&](Node *node) {
+		if (node->get_script().get_type() != Variant::NIL) {
+			ok = false;
+		}
+		if (Object::cast_to<CollisionObject2D>(node) != nullptr) {
+			ok = false;
+		}
+		if (node->has_meta("wp_guid")) {
+			ok = false;
+		}
+		const TypedArray<Dictionary> sigs = node->get_signal_list();
+		for (int s = 0; s < sigs.size() && ok; s++) {
+			const Dictionary sig_dict = sigs[s];
+			const StringName signal_name = sig_dict.get("name", StringName(""));
+			if (!signal_name.is_empty() && !node->get_signal_connection_list(signal_name).is_empty()) {
+				ok = false;
+			}
+		}
+		if (Sprite2D *sprite = Object::cast_to<Sprite2D>(node)) {
+			if (sprite->get_texture().is_valid()) {
+				if (!sprite_eligible_for_instancing(sprite, p_cell_root)) {
+					ok = false;
+				} else {
+					has_sprite = true;
+				}
+			}
+		}
+	});
+	return ok && has_sprite;
+}
+
+// Accumulates cell-root-relative transforms into (texture) groups.
+// The instance transform includes the sprite's draw offset: centred
+// sprites shift by -size/2, flips mirror about the quad (folded into
+// the basis, with the origin shifted by the texture size).
+// The sprite's local draw transform relative to its own node:
+// texture pixel (0, 0) lands at this origin. Centring shifts by
+// -size/2; flips mirror within the quad (basis -1, origin shifted by
+// the texture size on the flipped axis).
+Transform2D sprite_draw_transform(Sprite2D *p_sprite, const Vector2 &p_tex_size) {
+	const double fx = p_sprite->is_flipped_h() ? -1.0 : 1.0;
+	const double fy = p_sprite->is_flipped_v() ? -1.0 : 1.0;
+	Vector2 shift = p_sprite->get_offset();
+	if (p_sprite->is_centered()) {
+		shift += Vector2(-p_tex_size.x * 0.5, -p_tex_size.y * 0.5);
+	}
+	if (p_sprite->is_flipped_h()) {
+		shift.x += p_tex_size.x;
+	}
+	if (p_sprite->is_flipped_v()) {
+		shift.y += p_tex_size.y;
+	}
+	return Transform2D(Vector2(fx, 0.0), Vector2(0.0, fy), shift);
+}
+
+// Effective per-instance color: the sprite's own modulate folded
+// with its self-modulate (ancestors must be white; see eligibility).
+Color sprite_instance_color(Sprite2D *p_sprite) {
+	const Color modulate = p_sprite->get_modulate();
+	const Color self_modulate = p_sprite->get_self_modulate();
+	return Color(modulate.r * self_modulate.r, modulate.g * self_modulate.g, modulate.b * self_modulate.b, modulate.a * self_modulate.a);
+}
+
+void collect_sprite_instances(Node *p_node, const Transform2D &p_parent_acc, Node *p_cell_root, std::map<std::string, SpriteGroup> &p_groups) {
+	Transform2D acc = p_parent_acc;
+	if (Node2D *node2d = Object::cast_to<Node2D>(p_node)) {
+		acc = p_parent_acc * node2d->get_transform();
+	}
+	if (Sprite2D *sprite = Object::cast_to<Sprite2D>(p_node)) {
+		Ref<Texture2D> texture = sprite->get_texture();
+		if (texture.is_valid() && sprite_eligible_for_instancing(sprite, p_cell_root)) {
+			const Transform2D draw = sprite_draw_transform(sprite, texture->get_size());
+			const std::string key = String(resource_key(Ref<Resource>(texture))).utf8().get_data();
+			SpriteGroup &group = p_groups[key];
+			group.texture = texture;
+			group.transforms.push_back(acc * draw);
+			const Color color = sprite_instance_color(sprite);
+			group.colors.push_back(color);
+			if (!color_is_white(color)) {
+				group.any_color = true;
+			}
+		}
+	}
+	const TypedArray<Node> children = p_node->get_children();
+	for (int i = 0; i < children.size(); i++) {
+		Node *child = live_object<Node>(children[i]);
+		if (child != nullptr) {
+			collect_sprite_instances(child, acc, p_cell_root, p_groups);
+		}
+	}
+}
+
+// Product of local transforms from just below p_root down to
+// p_node (inclusive), root-first. The 2D twin of acc_relative_to.
+Transform2D acc_relative_to_2d(Node *p_root, Node *p_node) {
+	std::vector<Node *> chain;
+	for (Node *cur = p_node; cur != nullptr && cur != p_root; cur = cur->get_parent()) {
+		chain.push_back(cur);
+	}
+	Transform2D acc;
+	for (size_t i = chain.size(); i-- > 0;) {
+		if (Node2D *node2d = Object::cast_to<Node2D>(chain[i])) {
+			acc = acc * node2d->get_transform();
+		}
+	}
+	return acc;
+}
+
+// Builds one MultiMeshInstance2D from a group. Transforms and colors
+// are written twice on purpose: the instance setters for the live
+// RenderingServer path, and set_buffer (probed layout) so packed
+// scenes keep the data when built headless, exactly as in 3D.
+MultiMeshInstance2D *create_multimesh_instance_2d(const SpriteGroup &p_group, const String &p_name) {
+	Ref<MultiMesh> multimesh;
+	multimesh.instantiate();
+	multimesh->set_transform_format(MultiMesh::TRANSFORM_2D);
+	if (p_group.any_color) {
+		multimesh->set_use_colors(true);
+	}
+	multimesh->set_instance_count(static_cast<int32_t>(p_group.transforms.size()));
+	for (size_t i = 0; i < p_group.transforms.size(); i++) {
+		multimesh->set_instance_transform_2d(static_cast<int32_t>(i), p_group.transforms[i]);
+		if (p_group.any_color) {
+			multimesh->set_instance_color(static_cast<int32_t>(i), p_group.colors[i]);
+		}
+	}
+	{
+		PackedFloat32Array buffer;
+		for (size_t i = 0; i < p_group.transforms.size(); i++) {
+			const Transform2D &t = p_group.transforms[i];
+			buffer.append(static_cast<float>(t.columns[0].x));
+			buffer.append(static_cast<float>(t.columns[1].x));
+			buffer.append(0.0f);
+			buffer.append(static_cast<float>(t.columns[2].x));
+			buffer.append(static_cast<float>(t.columns[0].y));
+			buffer.append(static_cast<float>(t.columns[1].y));
+			buffer.append(0.0f);
+			buffer.append(static_cast<float>(t.columns[2].y));
+			if (p_group.any_color) {
+				const Color &c = p_group.colors[i];
+				buffer.append(static_cast<float>(c.r));
+				buffer.append(static_cast<float>(c.g));
+				buffer.append(static_cast<float>(c.b));
+				buffer.append(static_cast<float>(c.a));
+			}
+		}
+		multimesh->set_buffer(buffer);
+	}
+	MultiMeshInstance2D *mmi = memnew(MultiMeshInstance2D);
+	mmi->set_name(p_name);
+	mmi->set_multimesh(multimesh);
+	mmi->set_texture(p_group.texture);
+	return mmi;
+}
+
+// 2D twin of apply_instancing_transformer.
+int apply_instancing_transformer_2d(Node *p_cell_root, const String &p_cell_key, Ctx &p_ctx) {
+	std::vector<Node *> eligible_roots;
+	int excluded = 0;
+	std::function<void(Node *)> find_candidates = [&](Node *node) {
+		const TypedArray<Node> children = node->get_children();
+		for (int i = 0; i < children.size(); i++) {
+			Node *child = live_object<Node>(children[i]);
+			if (child == nullptr) {
+				continue;
+			}
+			if (subtree_eligible_for_instancing_2d(child, p_cell_root)) {
+				eligible_roots.push_back(child);
+			} else if (subtree_disqualified_for_instancing_2d(child)) {
+				// Script/collision/signal/GUID subtree: excluded whole,
+				// never descended into (its sprites stay put with it).
+				if (subtree_has_sprite(child)) {
+					excluded++;
+				}
+			} else {
+				find_candidates(child);
+			}
+		}
+	};
+	const TypedArray<Node> direct = p_cell_root->get_children();
+	for (int i = 0; i < direct.size(); i++) {
+		Node *child = live_object<Node>(direct[i]);
+		if (child != nullptr) {
+			find_candidates(child);
+		}
+	}
+	if (eligible_roots.empty()) {
+		return excluded;
+	}
+	std::map<std::string, SpriteGroup> groups;
+	for (Node *root_node : eligible_roots) {
+		Node *parent = root_node->get_parent();
+		const Transform2D parent_acc = parent != nullptr ? acc_relative_to_2d(p_cell_root, parent) : Transform2D();
+		collect_sprite_instances(root_node, parent_acc, p_cell_root, groups);
+	}
+	for (Node *root_node : eligible_roots) {
+		Node *parent = root_node->get_parent();
+		if (parent != nullptr) {
+			parent->remove_child(root_node);
+		}
+		memdelete(root_node);
+	}
+	for (const auto &kv : groups) {
+		MultiMeshInstance2D *mmi = create_multimesh_instance_2d(kv.second, "WPInstanced_" + sha256_hex(String(kv.first.c_str())).substr(0, 8));
+		p_cell_root->add_child(mmi);
+		mmi->set_owner(p_cell_root);
+	}
+	if (excluded > 0) {
+		p_ctx.warnings.append("W4: " + String::num_int64(excluded) + " sprite subtrees excluded from the instancing transformer in cell " + p_cell_key + " (script, collision or signals).");
+	}
+	return excluded;
+}
+
 } // namespace
 
 // The export gate (FR-30): schema current, unique keys, every
@@ -1474,9 +1803,6 @@ static Dictionary run_build(const String &p_world_path, const String &p_output_d
 		memdelete(bootstrap_root);
 	}
 
-	if (ctx.want_instancing && ctx.is_2d) {
-		ctx.warnings.append("W4: the instancing transformer does not apply to 2D worlds in Phase 3 (custom proxies only); skipped.");
-	}
 	int packed_count = 0;
 	int skipped_count = 0;
 	int override_count = 0;
@@ -1562,8 +1888,12 @@ static Dictionary run_build(const String &p_world_path, const String &p_output_d
 				set_owners_recursive(dup, cell_root);
 			}
 		}
-		if (ctx.want_instancing && !ctx.is_2d) {
-			apply_instancing_transformer(cell_root, String(group.key), ctx);
+		if (ctx.want_instancing) {
+			if (ctx.is_2d) {
+				apply_instancing_transformer_2d(cell_root, String(group.key), ctx);
+			} else {
+				apply_instancing_transformer(cell_root, String(group.key), ctx);
+			}
 		}
 		if (ctx.visibility_auto_range > 0.0) {
 			apply_visibility_helper(cell_root, ctx.visibility_auto_range, ctx);
@@ -1593,6 +1923,8 @@ static Dictionary run_build(const String &p_world_path, const String &p_output_d
 			double setup_range = 0.0;
 			std::map<std::string, MeshGroup> mesh_groups;
 			std::map<std::string, std::map<std::string, MeshGroup>> mesh_groups_by_detail;
+			std::map<std::string, SpriteGroup> sprite_groups;
+			std::map<std::string, std::map<std::string, SpriteGroup>> sprite_groups_by_detail;
 			std::map<StringName, std::vector<MarkerInfo *>> actors_by_detail;
 			std::vector<MarkerInfo *> actors;
 			Ref<PackedScene> custom_proxy;
@@ -1660,9 +1992,6 @@ static Dictionary run_build(const String &p_world_path, const String &p_output_d
 						continue;
 					}
 					const bool is_instancing = layer->get_type() == WorldPartitionHLODLayer::TYPE_INSTANCING;
-					if (is_instancing && ctx.is_2d) {
-						continue; // 2D Phase 3: custom proxies only (grill decision)
-					}
 					if (!is_instancing && !layer->get_proxy_scene().is_valid()) {
 						ctx.warnings.append("W4: custom HLOD layer '" + String(layer->get_id()) + "' has no proxy scene; skipped.");
 						continue;
@@ -1738,7 +2067,100 @@ static Dictionary run_build(const String &p_world_path, const String &p_output_d
 								});
 							}
 						};
-						if (is_instancing) {
+						// 2D twin of collect_actor_meshes: eligible sprites
+						// contribute world-space instances (ctx.acc2) to the
+						// flat and per-detail sprite groups.
+						std::function<void(Node *)> collect_actor_sprites = [&](Node *node) {
+							const TypedArray<Node> children = node->get_children();
+							for (int ci = 0; ci < children.size(); ci++) {
+								Node *child = live_object<Node>(children[ci]);
+								if (child == nullptr || subtree_disqualified_for_instancing_2d(child)) {
+									continue;
+								}
+								walk_all(child, [&](Node *sn) {
+									Sprite2D *sprite = Object::cast_to<Sprite2D>(sn);
+									if (sprite == nullptr || !sprite->get_texture().is_valid()) {
+										return;
+									}
+									if (!sprite_eligible_for_instancing(sprite, info.content)) {
+										return;
+									}
+									const auto acc_it = ctx.acc2.find(sn->get_instance_id());
+									const Transform2D acc = acc_it == ctx.acc2.end() ? Transform2D() : acc_it->second;
+									// Moved rect (drawn quad in world space) for
+									// the extent filter and covering cells.
+									const Rect2 local_rect = sprite->get_rect();
+									Vector2 min_corner = acc.basis_xform(local_rect.position) + acc.columns[2];
+									Vector2 max_corner = min_corner;
+									const Vector2 corners[3] = { local_rect.position + Vector2(local_rect.size.x, 0.0), local_rect.position + Vector2(0.0, local_rect.size.y), local_rect.position + local_rect.size };
+									for (const Vector2 &corner : corners) {
+										const Vector2 moved_corner = acc.basis_xform(corner) + acc.columns[2];
+										min_corner.x = std::min(min_corner.x, moved_corner.x);
+										min_corner.y = std::min(min_corner.y, moved_corner.y);
+										max_corner.x = std::max(max_corner.x, moved_corner.x);
+										max_corner.y = std::max(max_corner.y, moved_corner.y);
+									}
+									const Vector2 moved_size = max_corner - min_corner;
+									const double largest = std::max(moved_size.x, moved_size.y);
+									if (layer->get_min_extent_filter() > 0.0 && largest < layer->get_min_extent_filter()) {
+										return;
+									}
+									const Vector2 centre2 = (min_corner + max_corner) * 0.5;
+									const Vector3 centre(centre2.x, centre2.y, 0.0);
+									const Vector3i coord = hlod_coord_for(part, centre, setup_cell_size);
+									const std::string gkey = hlod_key_for(part->get_partition_name(), k, coord).utf8().get_data();
+									HLODGroup &group = hlod_groups[gkey];
+									if (group.actors.empty() && group.instance_count == 0 && group.layer_id.is_empty()) {
+										group.key = StringName(gkey.c_str());
+										group.partition_name = part->get_partition_name();
+										group.setup_index = k;
+										group.coord = coord;
+										group.setup_cell_size = setup_cell_size;
+										group.setup_range = setup_range;
+										group.layer_id = layer->get_id();
+									}
+									Ref<Texture2D> texture = sprite->get_texture();
+									const Transform2D inst = acc * sprite_draw_transform(sprite, texture->get_size());
+									const Color color = sprite_instance_color(sprite);
+									const std::string skey = String(resource_key(Ref<Resource>(texture))).utf8().get_data();
+									SpriteGroup &sg = group.sprite_groups[skey];
+									sg.texture = texture;
+									sg.transforms.push_back(inst);
+									sg.colors.push_back(color);
+									if (!color_is_white(color)) {
+										sg.any_color = true;
+									}
+									const Vector3i detail_coord = hlod_coord_for(part, centre, part->get_cell_size());
+									const String detail_key = make_key(part->get_partition_name(), 0, detail_coord);
+									SpriteGroup &dsg = group.sprite_groups_by_detail[detail_key.utf8().get_data()][skey];
+									dsg.texture = texture;
+									dsg.transforms.push_back(inst);
+									dsg.colors.push_back(color);
+									if (!color_is_white(color)) {
+										dsg.any_color = true;
+									}
+									auto &detail_actors = group.actors_by_detail[StringName(detail_key)];
+									bool actor_seen = false;
+									for (MarkerInfo *seen_actor : detail_actors) {
+										if (seen_actor == &info) {
+											actor_seen = true;
+											break;
+										}
+									}
+									if (!actor_seen) {
+										detail_actors.push_back(&info);
+									}
+									group.instance_count++;
+									group.hash_material += String::num(inst.columns[2].x) + "," + String::num(inst.columns[2].y) + ";";
+									if (!actor_in_group(group, info.guid)) {
+										group.actors.push_back(&info);
+									}
+								});
+							}
+						};
+						if (is_instancing && ctx.is_2d) {
+							collect_actor_sprites(info.content);
+						} else if (is_instancing) {
 							collect_actor_meshes(info.content);
 						} else {
 							const Vector3 centre = ctx.is_2d ? Vector3(info.bounds2.get_center().x, info.bounds2.get_center().y, 0.0) : info.bounds3.get_center();
@@ -1843,6 +2265,21 @@ static Dictionary run_build(const String &p_world_path, const String &p_output_d
 							gnode->add_child(mmi);
 							mmi->set_owner(hlod_root);
 						}
+					}
+				} else if (!group.sprite_groups_by_detail.empty()) {
+					for (const auto &dkv : group.sprite_groups_by_detail) {
+						Node *gnode = make_cover_node(String(dkv.first.c_str()));
+						for (const auto &sgkv : dkv.second) {
+							MultiMeshInstance2D *mmi = create_multimesh_instance_2d(sgkv.second, "WPInstanced_" + sha256_hex(String(sgkv.first.c_str())).substr(0, 8));
+							gnode->add_child(mmi);
+							mmi->set_owner(hlod_root);
+						}
+					}
+				} else if (!group.sprite_groups.empty()) {
+					for (const auto &sgkv : group.sprite_groups) {
+						MultiMeshInstance2D *mmi = create_multimesh_instance_2d(sgkv.second, "WPInstanced_" + sha256_hex(String(sgkv.first.c_str())).substr(0, 8));
+						hlod_root->add_child(mmi);
+						mmi->set_owner(hlod_root);
 					}
 				} else {
 					for (const auto &mgkv : group.mesh_groups) {

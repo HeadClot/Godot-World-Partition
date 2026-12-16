@@ -23,7 +23,8 @@ protected:
 public:
 	// Options: settings (WorldPartitionSettings), report_only,
 	// force_rebuild, fail_on_warning, assign_missing_guids,
-	// max_cell_nodes, transformers (accepted, Phase 3 applies them),
+	// max_cell_nodes, transformers (["instancing"]: 3D mesh groups,
+	// 2D sprite groups by texture),
 	// layer_instances (Dictionary of initial data-layer states).
 	Dictionary build_cells(const String &p_world_scene_path, const String &p_output_dir, const Dictionary &p_options);
 	Dictionary validate_world(const String &p_world_scene_path, const Dictionary &p_options);
