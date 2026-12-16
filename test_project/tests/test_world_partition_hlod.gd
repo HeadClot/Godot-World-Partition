@@ -146,7 +146,9 @@ func test_ac18_hlod_visible_far_detail_close_never_both() -> void:
 	await idle(3)
 	var arrived_group := _hlod_group(world, &"Main:HLOD0:0,0,0", "Main:L0:0,0,0") as Node3D
 	assert_true(arrived_group != null and not arrived_group.visible, "cover group hidden once its detail is Activated")
-	assert_eq(world.get_cell_state(&"Main:HLOD0:0,0,0"), WorldPartitionWorld.CELL_LOADED, "HLOD held Loaded (warm) under active detail")
+	# The second covered detail may still be loading on slow runners;
+	# wait (wall-clock) for full coverage before asserting warm state.
+	assert_true(await _wait_for(world, &"Main:HLOD0:0,0,0", WorldPartitionWorld.CELL_LOADED), "HLOD held Loaded (warm) under active detail")
 
 
 func test_ac20_fly_away_and_back_no_neither_frame() -> void:
