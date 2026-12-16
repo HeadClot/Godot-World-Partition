@@ -304,6 +304,7 @@ void WorldPartitionWorld2D::setup_runtime() {
 	}
 	runtime_ready = true;
 	completion_was_complete = true;
+	completion_announced = false;
 	set_process(true);
 }
 
@@ -838,25 +839,36 @@ void WorldPartitionWorld2D::deactivate_and_maybe_unload(double p_now) {
 // begins complete never emits at startup.
 void WorldPartitionWorld2D::update_completion() {
 	bool complete = true;
+	bool any_desired = false;
 	std::set<std::string> partitions_seen;
 	for (const WPCellRecord *rec : core.mutable_records()) {
 		partitions_seen.insert(String(rec->partition).utf8().get_data());
 		if (rec->desired_target == WP_UNLOADED) {
 			continue;
 		}
+		any_desired = true;
 		if (rec->state == WP_CELL_LOADING || rec->state == WP_CELL_UNLOADED) {
 			complete = false;
 		} else if (rec->desired_target >= WP_ACTIVATED && rec->state != WP_CELL_ACTIVATED) {
 			complete = false;
 		}
 	}
-	if (complete && !completion_was_complete) {
+	// Edge-triggered, but a cache-hit load can land ACTIVATED in the
+	// very first tick (desired set and activation in one tick), so an
+	// incomplete state may never be observed: also announce the first
+	// complete observation that has a desired set. Empty-desire worlds
+	// stay silent (the any_desired gate), as before.
+	if (complete && any_desired && (!completion_was_complete || !completion_announced)) {
 		for (const std::string &pname : partitions_seen) {
 			emit_signal("all_sources_completed", StringName(pname.c_str()));
 		}
 		if (partitions_seen.empty()) {
 			emit_signal("all_sources_completed", StringName("Main"));
 		}
+		completion_announced = true;
+	}
+	if (!complete) {
+		completion_announced = false;
 	}
 	completion_was_complete = complete;
 }

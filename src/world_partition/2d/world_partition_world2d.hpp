@@ -144,6 +144,7 @@ private:
 	double last_frame_ms = 0.0;
 	double max_frame_ms_seen = 0.0;
 	bool completion_was_complete = true;
+	bool completion_announced = false;
 	std::map<std::string, double> load_failed_until;
 	std::map<std::string, Dictionary> delta_store;
 	std::set<std::string> delta_warned;
